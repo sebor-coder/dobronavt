@@ -255,23 +255,23 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       api.unlockFactCard('mars_f1');
       useAppStore.getState().recordWhatIf('mars', 'rust_vs_clay');
       const line = getOrbiLine('mars_rock_rust');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'clay_pebble') {
       api.unlockFactCard('mars_f2');
       useAppStore.getState().recordWhatIf('mars', 'rust_vs_clay');
       const line = getOrbiLine('mars_water_found');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'basalt_boulder') {
       useAppStore.getState().recordWhatIf('mars', 'basalt_drill');
       const line = getOrbiLine('mars_drill_basalt');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'ancient_ice') {
       api.awardStamp('mars_core');
       api.unlockFactCard('mars_f3');
       api.updateRecord('iceFound', 1, 'set');
       api.addDailyDiscovery('Найден древний лёд в кратере Езеро', 'compass');
       const line = getOrbiLine('mars_water_found');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'salt_crust') {
       api.sayOrbi(
         'Белая соляная корка! Значит, давным-давно здесь плескалось тёплое марсианское озеро.',

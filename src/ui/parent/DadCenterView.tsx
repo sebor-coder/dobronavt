@@ -711,10 +711,15 @@ export function DadCenterView() {
               />
             </div>
 
-            <div className="flex items-center gap-4">
-              <span className="tabular-nums text-[13px] font-semibold text-[#8FA2C4]">
-                Добронавт v{APP_VERSION}
-              </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-col items-end leading-tight">
+                <span className="tabular-nums text-[13px] font-semibold text-[#8FA2C4]">
+                  Добронавт v{APP_VERSION}
+                </span>
+                <span className="text-[11px] font-medium text-[#8FA2C4]/75">
+                  Текстуры планет: NASA / Solar System Scope (CC BY 4.0)
+                </span>
+              </div>
               <CockpitButton
                 variant="danger"
                 size="md"

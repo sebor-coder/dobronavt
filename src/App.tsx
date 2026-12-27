@@ -184,7 +184,8 @@ export function App() {
       captainName,
       droidName,
       reducedMotion,
-      sayOrbi: (text, mood, audioUrl) => useAppStore.getState().sayOrbi(text, mood, audioUrl),
+      sayOrbi: (text, mood, voiceId, audioUrl) =>
+        useAppStore.getState().sayOrbi(text, mood, voiceId, audioUrl),
       trackRadar: (event) =>
         useAppStore.getState().trackRadar({
           ...event,
@@ -318,17 +319,19 @@ export function App() {
   }, [swUpdateReady, activeView, activityBusy]);
 
   const paused = isPortrait || activeView === 'parent';
+  const showSolarMap =
+    activeView === 'onboarding' ||
+    activeView === 'map' ||
+    activeView === 'logbook' ||
+    activeView === 'hyperjump' ||
+    activeView === 'parent';
 
   return (
     <AppErrorBoundary>
       <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
         {/* Single shared WebGL Canvas for the entire app */}
         <SpaceCanvas className="canvas-layer fixed inset-0 h-full w-full select-none">
-          {(activeView === 'onboarding' ||
-            activeView === 'map' ||
-            activeView === 'logbook' ||
-            activeView === 'hyperjump' ||
-            activeView === 'parent') && <SolarMapScene paused={paused} />}
+          <SolarMapScene paused={paused || !showSolarMap} visible={showSolarMap} />
 
           {activeView === 'object' && selectedBodyId && (
             <ObjectInspectScene bodyId={selectedBodyId} paused={paused} />
@@ -357,9 +360,9 @@ export function App() {
           />
         )}
 
-        {activeView === 'object' && selectedBody && isFactOverlayOpen && (
-          <FactCardOverlay body={selectedBody} />
-        )}
+        {(activeView === 'object' || activeView === 'lab') &&
+          selectedBody &&
+          isFactOverlayOpen && <FactCardOverlay body={selectedBody} />}
 
         {activeView === 'lab' && activeLazyLab && labApi && (
           <Suspense fallback={null}>

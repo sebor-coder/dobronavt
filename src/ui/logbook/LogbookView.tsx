@@ -31,7 +31,7 @@ export function LogbookView() {
         mode="subview"
         title="Бортовой журнал"
         subtitle={`${rankTitle} ${captainName} • ${coreCount}/${STAGE_1_BODY_IDS.length} штампов`}
-        backLabel="Карта"
+        backLabel="В космос"
       />
 
       {/* Tab pills */}

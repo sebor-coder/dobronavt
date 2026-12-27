@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types/lab';
 import { CockpitButton, GlassPanel, TactileSlider } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
+import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
 import {
   buildRocketConfigKey,
@@ -80,7 +81,6 @@ export default function EarthIssLabHud({
   labState,
   patchLabState,
   onExitToMap,
-  onExitToObject,
 }: MiniLabHudProps) {
   const state = readEarthIssState(labState);
   const earnedStampIds = useAppStore((s) => s.logbook['earth-iss']?.earnedStampIds ?? []);
@@ -104,7 +104,7 @@ export default function EarthIssLabHud({
     if (arrivedRef.current) return;
     arrivedRef.current = true;
     const line = getOrbiLine('earth_arrive');
-    api.sayOrbi(line.text, line.mood);
+    api.sayOrbi(line.text, line.mood, line.id);
   }, [api]);
 
   // Keep Solar Recharge paused during countdown/flight
@@ -147,7 +147,7 @@ export default function EarthIssLabHud({
       api.updateRecord('maxAltitudeKm', state.lastMaxAltKm, 'max');
       api.addDailyDiscovery('Земля и МКС: выход на орбиту!', 'orbit');
       const line = getOrbiLine('earth_wow_orbit');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (state.lastOutcome === 'escape' || flags.includes('escape_velocity')) {
       api.playSfx('rocket_escape');
       useAppStore.getState().recordWhatIf('earth-iss', 'escape_velocity');
@@ -156,21 +156,21 @@ export default function EarthIssLabHud({
       api.updateRecord('maxSpeedKms', state.lastSpeedKms, 'max');
       api.addDailyDiscovery('Земля и МКС: вторая космическая!', 'zap');
       const line = getOrbiLine('earth_wow_escape');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (state.lastOutcome === 'heavy_pad' || flags.includes('heavy_weak')) {
       api.playSfx('ocean_splash');
       useAppStore.getState().recordWhatIf('earth-iss', 'heavy_weak');
       const line = getOrbiLine('earth_fail_heavy');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else if (flags.includes('vertical_90')) {
       api.playSfx('ocean_splash');
       useAppStore.getState().recordWhatIf('earth-iss', 'vertical_90');
       const line = getOrbiLine('earth_fail_vertical');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else {
       api.playSfx('ocean_splash');
       const line = getOrbiLine('earth_fail_arc');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     }
   }, [state, api, patchLabState]);
 
@@ -237,9 +237,8 @@ export default function EarthIssLabHud({
           <TopBar
             mode="lab"
             title="Запуск на орбиту"
-            backLabel="Карта"
+            backLabel="В космос"
             onBack={onExitToMap}
-            onBackToObject={onExitToObject}
             showGear={false}
           />
           <div
@@ -260,17 +259,21 @@ export default function EarthIssLabHud({
           </div>
         </div>
 
-        {/* Prominent psychologist-approved safety frame badge */}
-        <div className="flex items-center gap-2.5">
-          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#38D9F5]/55 bg-[#0F1E3A]/88 px-3.5 py-1.5 text-[12px] font-extrabold uppercase tracking-[0.07em] text-[#A8F0FF] shadow-md">
-            <ShieldCheck size={16} className="text-[#2EE6A6]" />
-            <span>БЕСПИЛОТНЫЙ ТЕСТ</span>
+        {/* Row 2: Safety frame badge + unified compact WorldModeDock */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#38D9F5]/55 bg-[#0F1E3A]/88 px-3.5 py-1.5 text-[12px] font-extrabold uppercase tracking-[0.07em] text-[#A8F0FF] shadow-md">
+              <ShieldCheck size={16} className="text-[#2EE6A6]" />
+              <span>БЕСПИЛОТНЫЙ ТЕСТ</span>
+            </div>
+
+            <div className="hidden items-center gap-1.5 rounded-full border border-[#2EE6A6]/35 bg-[#0F1E3A]/75 px-3 py-1 text-[11px] font-bold text-[#B8C6E0] sm:inline-flex">
+              <span className="h-2 w-2 rounded-full bg-[#2EE6A6]" />
+              <span>Притяжение Земли</span>
+            </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#2EE6A6]/35 bg-[#0F1E3A]/75 px-3 py-1 text-[11px] font-bold text-[#B8C6E0]">
-            <span className="h-2 w-2 rounded-full bg-[#2EE6A6]" />
-            <span>Притяжение Земли</span>
-          </div>
+          <WorldModeDock body={EARTH_ISS_SPEC} activeMode="lab" compact />
         </div>
       </div>
 
@@ -316,7 +319,7 @@ export default function EarthIssLabHud({
         variant="glass"
         rounded="lg"
         padding="sm"
-        className="pointer-events-auto fixed top-[88px] right-6 bottom-[28px] flex w-[272px] flex-col justify-between gap-2 overflow-hidden"
+        className="pointer-events-auto fixed top-[142px] right-6 bottom-[28px] flex w-[272px] flex-col justify-between gap-2 overflow-hidden"
       >
         <div className="scroll-region flex min-h-0 flex-1 flex-col gap-1.5 pr-0.5">
           {/* 3 unmanned rocket part selectors */}
@@ -449,7 +452,7 @@ export default function EarthIssLabHud({
         reducedMotion={api.reducedMotion}
         onTapHint={() => {
           const line = getOrbiLine('earth_hint');
-          api.sayOrbi(line.text, line.mood);
+          api.sayOrbi(line.text, line.mood, line.id);
           api.playSfx('ui_tap');
         }}
       />

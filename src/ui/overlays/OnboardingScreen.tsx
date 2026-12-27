@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Rocket } from 'lucide-react';
+import { Rocket, Volume2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
+import { getOrbiLine } from '@/data/orbiScripts';
 import { useAppStore } from '@/store/useAppStore';
 import { CockpitButton } from '@/ui/components';
 import { OrbiAvatar } from '@/ui/orbi';
@@ -11,8 +12,18 @@ const QUICK_NAMES = ['Артём', 'Миша', 'Лев', 'Макс', 'Саша']
 export function OnboardingScreen() {
   const droidName = useAppStore((s) => s.profile.droidName);
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
+  const sayOrbi = useAppStore((s) => s.sayOrbi);
   const [name, setName] = useState('');
   const [keyboardShiftPx, setKeyboardShiftPx] = useState(0);
+  const [hasGreeted, setHasGreeted] = useState(false);
+
+  function playWelcomeVoice() {
+    audioEngine.unlock();
+    const onb = getOrbiLine('onb_welcome');
+    sayOrbi(onb.text, onb.mood, 'onb_welcome');
+    void audioEngine.playOrbiVoice('onb_welcome', onb.mood);
+    setHasGreeted(true);
+  }
 
   // Gracefully lift the card above the iPadOS software keyboard via visualViewport
   useEffect(() => {
@@ -39,7 +50,7 @@ export function OnboardingScreen() {
   }
 
   return (
-    <div className="safe-hud fixed inset-0 z-50 flex items-center justify-center bg-[#090E22]/45">
+    <div className="safe-hud fixed inset-0 z-50 flex items-center justify-center bg-[#060A1A]/72 backdrop-blur-md">
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: -keyboardShiftPx, scale: 1 }}
@@ -65,8 +76,17 @@ export function OnboardingScreen() {
             </h1>
           </div>
 
-          <div className="cockpit-tile rounded-[20px] px-4 py-3 text-[18px] font-semibold leading-snug text-[#F4F7FC]">
-            Привет! Я {droidName} — твой напарник по космосу. Как тебя звать, Капитан?
+          <div className="cockpit-tile flex items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-[18px] font-semibold leading-snug text-[#F4F7FC]">
+            <span>Привет! Я {droidName} — твой напарник по космосу. Как тебя звать, Капитан?</span>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={playWelcomeVoice}
+              aria-label="Послушать приветствие Орби"
+              className="flex h-[48px] w-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#38D9F5]/60 bg-[#38D9F5]/18 text-[#A8F0FF] transition-colors hover:bg-[#38D9F5]/28"
+            >
+              <Volume2 size={22} />
+            </motion.button>
           </div>
 
           <div className="flex flex-col gap-2.5">
@@ -101,6 +121,9 @@ export function OnboardingScreen() {
                       audioEngine.unlock();
                       audioEngine.playSfx('ui_tap');
                       setName(preset);
+                      if (!hasGreeted) {
+                        playWelcomeVoice();
+                      }
                     }}
                     className={`font-display min-h-[48px] cursor-pointer rounded-full border px-4 text-[16px] font-bold transition-all active:scale-95 ${
                       selected

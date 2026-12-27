@@ -21,7 +21,7 @@ export function HyperjumpTeaser() {
 
   return (
     <div className="safe-hud fixed inset-0 z-30 flex flex-col justify-between bg-[#090E22]/72">
-      <TopBar mode="subview" title="Гиперпрыжок" backLabel="Карта" />
+      <TopBar mode="subview" title="Гиперпрыжок" backLabel="В космос" />
 
       <div className="flex flex-1 items-center justify-center py-4">
         <motion.div

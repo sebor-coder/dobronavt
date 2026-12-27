@@ -22,6 +22,7 @@ import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types/lab';
 import { CockpitButton, GlassPanel } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
+import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
 import {
   CRATER_SIZE_LABELS,
@@ -76,7 +77,6 @@ export default function MoonLabHud({
   labState,
   patchLabState,
   onExitToMap,
-  onExitToObject,
 }: MiniLabHudProps) {
   const state = readMoonState(labState);
   const earnedStampIds = useAppStore((s) => s.logbook['moon']?.earnedStampIds ?? []);
@@ -92,7 +92,7 @@ export default function MoonLabHud({
     if (arrivedRef.current) return;
     arrivedRef.current = true;
     const line = getOrbiLine('moon_arrive');
-    api.sayOrbi(line.text, line.mood);
+    api.sayOrbi(line.text, line.mood, line.id);
   }, [api]);
 
   // Keep Solar Recharge paused during animated drop/jump/probe
@@ -122,7 +122,7 @@ export default function MoonLabHud({
         dedupeKey: 'drop_earth',
       });
       const line = getOrbiLine('moon_feather_earth');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else {
       api.trackRadar({
         type: 'lab_experiment_run',
@@ -134,7 +134,7 @@ export default function MoonLabHud({
       api.unlockFactCard('moon_f1');
       api.addDailyDiscovery('Луна: молоток и перо упали вместе!', 'feather');
       const line = getOrbiLine('moon_feather_moon');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     }
   }, [state.dropDone, state.dropNonce, state.dropGravity, api]);
 
@@ -165,10 +165,10 @@ export default function MoonLabHud({
     if (state.craterAngle === 35) {
       useAppStore.getState().recordWhatIf('moon', 'oblique_round');
       const line = getOrbiLine('moon_oblique_round');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else {
       const line = getOrbiLine('moon_crater_done');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     }
 
     if (state.craterCount >= 2) {
@@ -244,9 +244,8 @@ export default function MoonLabHud({
           <TopBar
             mode="lab"
             title="Гравитация и кратеры"
-            backLabel="Карта"
+            backLabel="В космос"
             onBack={onExitToMap}
-            onBackToObject={onExitToObject}
             showGear={false}
           />
           <div
@@ -267,45 +266,49 @@ export default function MoonLabHud({
           </div>
         </div>
 
-        {/* Safety Badge + Mode Switcher Pills */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#2EE6A6]/55 bg-[#0C2420]/90 px-3.5 py-1.5 text-[12px] font-extrabold uppercase tracking-[0.06em] text-[#9CFFE0] shadow-md">
-            <ShieldCheck size={16} className="text-[#2EE6A6]" />
-            <span>УЧЕБНАЯ МОДЕЛЬ ЛУНЫ</span>
+        {/* Row 2: Safety Badge + Mode Switcher Pills + unified compact WorldModeDock */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#2EE6A6]/55 bg-[#0C2420]/90 px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#9CFFE0] shadow-md">
+              <ShieldCheck size={15} className="text-[#2EE6A6]" />
+              <span>УЧЕБНАЯ МОДЕЛЬ ЛУНЫ</span>
+            </div>
+
+            <div className="pointer-events-auto cockpit-tile flex items-center gap-1 rounded-full p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  api.playSfx('ui_toggle');
+                  patchLabState({ mode: 'drop' });
+                }}
+                className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-all ${
+                  state.mode === 'drop'
+                    ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
+                    : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
+                }`}
+              >
+                <Feather size={15} />
+                <span>Молоток и перо</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  api.playSfx('ui_toggle');
+                  patchLabState({ mode: 'crater' });
+                }}
+                className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-all ${
+                  state.mode === 'crater'
+                    ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
+                    : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
+                }`}
+              >
+                <CircleDot size={15} />
+                <span>Кратеры</span>
+              </button>
+            </div>
           </div>
 
-          <div className="pointer-events-auto cockpit-tile flex items-center gap-1 rounded-full p-1">
-            <button
-              type="button"
-              onClick={() => {
-                api.playSfx('ui_toggle');
-                patchLabState({ mode: 'drop' });
-              }}
-              className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-all ${
-                state.mode === 'drop'
-                  ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
-                  : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
-              }`}
-            >
-              <Feather size={15} />
-              <span>Молоток и перо</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                api.playSfx('ui_toggle');
-                patchLabState({ mode: 'crater' });
-              }}
-              className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-all ${
-                state.mode === 'crater'
-                  ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
-                  : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
-              }`}
-            >
-              <CircleDot size={15} />
-              <span>Симулятор кратеров</span>
-            </button>
-          </div>
+          <WorldModeDock body={MOON_SPEC} activeMode="lab" compact />
         </div>
       </div>
 
@@ -314,7 +317,7 @@ export default function MoonLabHud({
         variant="glass"
         rounded="lg"
         padding="sm"
-        className="pointer-events-auto fixed top-[104px] right-6 bottom-[28px] flex w-[274px] flex-col justify-between gap-2 overflow-hidden"
+        className="pointer-events-auto fixed top-[142px] right-6 bottom-[28px] flex w-[274px] flex-col justify-between gap-2 overflow-hidden"
       >
         {state.mode === 'drop' ? (
           <>
@@ -519,7 +522,7 @@ export default function MoonLabHud({
         reducedMotion={api.reducedMotion}
         onTapHint={() => {
           const line = getOrbiLine('moon_hint');
-          api.sayOrbi(line.text, line.mood);
+          api.sayOrbi(line.text, line.mood, line.id);
           api.playSfx('ui_tap');
         }}
       />

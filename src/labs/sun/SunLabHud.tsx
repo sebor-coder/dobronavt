@@ -17,6 +17,7 @@ import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types';
 import { CockpitButton, GlassPanel, TactileSlider } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
+import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
 import {
   getSunZoneState,
@@ -95,7 +96,6 @@ export function SunLabHud({
   labState,
   patchLabState,
   onExitToMap,
-  onExitToObject,
 }: MiniLabHudProps) {
   const state = readSunLabState(labState);
   const { mode, selectedLayerId, photonPulseNonce, scaleMode, scaleNonce, orbitAu } = state;
@@ -164,7 +164,7 @@ export function SunLabHud({
     const meta = ZONE_META[nextZone];
     api.playSfx(meta.sfx);
     const orbiLine = getOrbiLine(meta.orbiKey);
-    api.sayOrbi(orbiLine.text, orbiLine.mood);
+    api.sayOrbi(orbiLine.text, orbiLine.mood, orbiLine.id);
 
     const visitedZones = state.visitedZones.includes(nextZone)
       ? state.visitedZones
@@ -291,7 +291,7 @@ export function SunLabHud({
 
     if (sub === 'volume') {
       const line = getOrbiLine('sun_scale_wow');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else {
       api.sayOrbi(
         'Поперёк Солнца можно выстроить примерно 109 наших планет в один ровный ряд!',
@@ -303,7 +303,7 @@ export function SunLabHud({
   const handleOrbiTap = () => {
     const line = getOrbiLine('sun_hint');
     api.playSfx('ui_tap');
-    api.sayOrbi(line.text, line.mood);
+    api.sayOrbi(line.text, line.mood, line.id);
   };
 
   const activeLayer =
@@ -320,21 +320,20 @@ export function SunLabHud({
         paddingRight: 'max(16px, env(safe-area-inset-right))',
       }}
     >
-      {/* Top Bar + Centered Mode Switcher */}
-      <div className="flex flex-col gap-3">
+      {/* Top Bar + Row 2: Sun Mode Tabs + Unified compact WorldModeDock */}
+      <div className="flex flex-col gap-2.5">
         <TopBar
           mode="lab"
           title="Солнце"
           subtitle="Сердце звезды и зона жизни"
-          backLabel="Карта"
+          backLabel="В космос"
           onBack={onExitToMap}
-          onBackToObject={onExitToObject}
           showGear={false}
         />
 
-        {/* Mode Switcher Tabs: 3D-Срез | Масштаб | Зона Жизни */}
-        <div className="pointer-events-none flex justify-center">
-          <div className="pointer-events-auto cockpit-glass inline-flex items-center gap-1.5 rounded-[22px] p-1.5">
+        {/* Mode Switcher Tabs + unified compact WorldModeDock on one crisp row */}
+        <div className="pointer-events-none flex flex-wrap items-center justify-between gap-2">
+          <div className="pointer-events-auto cockpit-glass inline-flex items-center gap-1 rounded-[18px] p-1">
             {MODE_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const isActive = mode === opt.id;
@@ -345,15 +344,17 @@ export function SunLabHud({
                   variant={isActive ? 'primary' : 'ghost'}
                   active={isActive}
                   sfxId={null}
-                  icon={<Icon size={18} strokeWidth={2.4} />}
+                  icon={<Icon size={17} strokeWidth={2.4} />}
                   onClick={() => handleSwitchMode(opt.id)}
-                  className="min-h-[48px] rounded-[16px] px-4 text-[15px]"
+                  className="min-h-[44px] rounded-[14px] px-3.5 text-[14px]"
                 >
                   {opt.label}
                 </CockpitButton>
               );
             })}
           </div>
+
+          <WorldModeDock body={SUN_SPEC} activeMode="lab" compact />
         </div>
       </div>
 

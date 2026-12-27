@@ -9,11 +9,13 @@ import {
   Radar,
   Wind,
 } from 'lucide-react';
+import { MARS_SPEC } from '@/data/celestial/mars';
 import { getOrbiLine } from '@/data/orbiScripts';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types';
 import { CockpitButton, GlassPanel } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
+import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
 import { marsLiveTelemetry } from './MarsLabScene';
 import {
@@ -40,7 +42,6 @@ export function MarsLabHud({
   labState,
   patchLabState,
   onExitToMap,
-  onExitToObject,
 }: MiniLabHudProps) {
   const state = readMarsLabState(labState);
   const earnedStamps = useAppStore((s) => s.logbook['mars']?.earnedStampIds ?? []);
@@ -83,7 +84,7 @@ export function MarsLabHud({
             patch.sleepAnnouncedOnce = true;
             api.awardStamp('mars_b2');
             const line = getOrbiLine('mars_rover_sleep');
-            api.sayOrbi(line.text, line.mood);
+            api.sayOrbi(line.text, line.mood, line.id);
           }
           patchLabState(patch);
         }
@@ -122,7 +123,7 @@ export function MarsLabHud({
         dedupeKey: 'mars_storm_toggle',
       });
       const line = getOrbiLine('mars_storm_on');
-      api.sayOrbi(line.text, line.mood);
+      api.sayOrbi(line.text, line.mood, line.id);
     } else {
       patchLabState({ weather: 'clear' });
       api.sayOrbi(
@@ -179,7 +180,7 @@ export function MarsLabHud({
   const handleOrbiTap = () => {
     const line = getOrbiLine('mars_hint');
     api.playSfx('ui_tap');
-    api.sayOrbi(line.text, line.mood);
+    api.sayOrbi(line.text, line.mood, line.id);
   };
 
   const marsStars = ['mars_core', 'mars_b1', 'mars_b2'].filter((id) =>
@@ -211,13 +212,12 @@ export function MarsLabHud({
           mode="lab"
           title="Кратер Езеро"
           subtitle={starSubtitle}
-          backLabel="Карта"
+          backLabel="В космос"
           onBack={onExitToMap}
-          onBackToObject={onExitToObject}
           showGear={false}
         />
 
-        {/* Compact Left & Right Floating Clusters (~82% center crater stays open!) */}
+        {/* Compact Left, Center WorldModeDock & Right Floating Clusters (~82% center crater stays open!) */}
         <div className="pointer-events-none flex items-start justify-between gap-3">
           {/* LEFT-TOP: Compact SVG Radar Locator + PhET Atmosphere 1:100 Bar */}
           <div className="pointer-events-auto flex flex-col gap-2">
@@ -313,6 +313,11 @@ export function MarsLabHud({
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* CENTER-TOP: Unified compact WorldModeDock right in the open gap */}
+          <div className="pointer-events-none hidden flex-1 justify-center md:flex">
+            <WorldModeDock body={MARS_SPEC} activeMode="lab" compact />
           </div>
 
           {/* RIGHT-TOP: Weather Toggle + Gentle Solar Battery Meter */}

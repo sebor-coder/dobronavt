@@ -18,6 +18,7 @@ export function requestInspectZoom(delta: number): void {
 }
 
 const SCRATCH_DIR = new THREE.Vector3();
+const INSPECT_KEY_LIGHT_POS: [number, number, number] = [6, 3.5, 5];
 
 export interface ObjectInspectSceneProps {
   bodyId?: string;
@@ -25,8 +26,8 @@ export interface ObjectInspectSceneProps {
 }
 
 /**
- * Large close-up 3D planet inspection scene with damped OrbitControls,
- * quarter-cutaway layer selection, and external +/- zoom command support.
+ * Large close-up 3D planet inspection scene with dramatic atlas-grade lighting,
+ * full free 360° OrbitControls, quarter-cutaway layer selection, and +/- zoom commands.
  */
 export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: ObjectInspectSceneProps) {
   const { camera } = useThree();
@@ -44,9 +45,9 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
   const rotatedMarkedRef = useRef(false);
 
   const inspectRadius = body?.visual.inspectRadius ?? 1.55;
-  const minDistance = inspectRadius * 1.9;
-  const maxDistance = inspectRadius * 4.8;
-  const defaultDistance = inspectRadius * 3.05;
+  const minDistance = inspectRadius * 2.4;
+  const maxDistance = inspectRadius * 6.0;
+  const defaultDistance = inspectRadius * 4.55;
 
   // Position camera smoothly on object switch
   useEffect(() => {
@@ -62,14 +63,23 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
     }
   }, [bodyId, camera, inspectRadius, defaultDistance]);
 
-  // Apply external zoom +/- smoothly in useFrame without React setState or allocations
+  // Smoothly shift target right when cutaway drawer opens so sphere slides left (clear of drawer)
+  // and apply external zoom +/- smoothly without React setState or allocations
   useFrame((_, delta) => {
     if (paused) return;
     const controls = controlsRef.current;
     if (!controls) return;
+    const dt = Math.min(delta, 0.05);
+    const desiredTargetX = isCutawayOpen ? inspectRadius * 0.56 : 0;
+    const tDiff = desiredTargetX - controls.target.x;
+    if (Math.abs(tDiff) > 0.002) {
+      const shift = tDiff * (1 - Math.exp(-7 * dt));
+      controls.target.x += shift;
+      camera.position.x += shift;
+      controls.update();
+    }
 
     if (Math.abs(zoomControlRef.delta) > 0.001) {
-      const dt = Math.min(delta, 0.05);
       const step = zoomControlRef.delta * (1 - Math.exp(-10 * dt));
       zoomControlRef.delta -= step;
 
@@ -107,11 +117,14 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
 
   return (
     <group name={`inspect-scene-${body.id}`}>
-      {/* Studio-balanced cosmic lighting for crisp planetary relief & cutaway layers */}
-      <ambientLight intensity={isStar ? 0.85 : 0.42} color="#B8CCF5" />
-      <directionalLight position={[5.2, 3.8, 6.2]} intensity={isStar ? 1.1 : 1.75} color="#FFF8EC" />
-      <directionalLight position={[-5.5, -2.5, -4.5]} intensity={0.48} color="#4A72D4" />
-      <hemisphereLight args={['#94B6F0', '#1E254D', 0.36]} />
+      {/* Dramatic atlas-grade key + balanced cool blue fill so Mars shadow side stays readable */}
+      <ambientLight intensity={isStar ? 0.55 : 0.36} color="#8FA9E0" />
+      <directionalLight
+        position={INSPECT_KEY_LIGHT_POS}
+        intensity={isStar ? 0.9 : 2.25}
+        color="#FFF6E5"
+      />
+      <directionalLight position={[-5, -2, -5]} intensity={0.62} color="#5880DC" />
 
       <PlanetRenderer
         body={body}
@@ -121,15 +134,22 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
         onSelectLayer={(layerId) => selectLayer(layerId, body.id)}
         showPhoton={body.id === 'sun'}
         paused={paused}
+        sunWorldPos={INSPECT_KEY_LIGHT_POS}
       />
 
       <OrbitControls
         ref={controlsRef}
         makeDefault
+        enableRotate
+        minAzimuthAngle={-Infinity}
+        maxAzimuthAngle={Infinity}
+        minPolarAngle={0.08}
+        maxPolarAngle={Math.PI - 0.08}
+        enableZoom
         enablePan={false}
         enableDamping
         dampingFactor={0.08}
-        rotateSpeed={0.72}
+        rotateSpeed={0.76}
         zoomSpeed={0.85}
         minDistance={minDistance}
         maxDistance={maxDistance}

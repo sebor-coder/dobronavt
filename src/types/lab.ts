@@ -16,7 +16,7 @@ export interface MiniLabRuntimeApi {
   captainName: string;
   droidName: string;
   reducedMotion: boolean;
-  sayOrbi: (text: string, mood?: OrbiMood, audioUrl?: string) => void;
+  sayOrbi: (text: string, mood?: OrbiMood, voiceId?: string, audioUrl?: string) => void;
   trackRadar: (event: Omit<RadarEventInput, 'bodyId' | 'branch'>) => void;
   awardStamp: (stampId: string) => void;
   unlockFactCard: (cardId: string) => void;

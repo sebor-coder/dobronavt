@@ -4,7 +4,46 @@ import * as THREE from 'three';
 import type { CelestialBodySpec } from '@/types';
 import { AtmosphereGlow } from './AtmosphereGlow';
 import { CutawaySphere } from './CutawaySphere';
-import { getPlanetTextures } from './textures/textureLoader';
+import { createSolarSurfaceMaterial } from './SolarShader';
+import { usePlanetTextures } from './textures/textureLoader';
+
+const NIGHT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main() {
+    vUv = uv;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const NIGHT_FRAG = /* glsl */ `
+  uniform sampler2D uNightMap;
+  uniform vec3 uSunWorldPos;
+
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  void main() {
+    vec3 sunDir = normalize(uSunWorldPos - vWorldPos);
+    float ndotl = dot(normalize(vWorldNormal), sunDir);
+    float nightMask = smoothstep(0.18, -0.22, ndotl);
+
+    vec3 raw = texture2D(uNightMap, vUv).rgb;
+    // Strip dim dark-blue landmass floor so only amber city lights glow additively
+    vec3 city = max(raw - vec3(0.05), vec3(0.0)) * 2.65;
+    city *= vec3(1.18, 0.90, 0.56);
+
+    gl_FragColor = vec4(city * nightMask, nightMask);
+  }
+`;
+
+const DEFAULT_SUN_WORLD_POS: [number, number, number] = [10, 6, 12];
 
 export interface PlanetRendererProps {
   body: CelestialBodySpec;
@@ -14,6 +53,8 @@ export interface PlanetRendererProps {
   onSelectLayer?: (layerId: string) => void;
   showPhoton?: boolean;
   paused?: boolean;
+  /** World-space position of the illuminating light source (used by Earth's night city lights). */
+  sunWorldPos?: [number, number, number];
 }
 
 /**
@@ -73,7 +114,7 @@ function IssOrbitalProp({ earthRadius, paused = false }: { earthRadius: number; 
       const r = earthRadius * 1.28;
       orbitRef.current.position.set(
         Math.cos(tRef.current) * r,
-        Math.sin(tRef.current * 1.0) * earthRadius * 0.28,
+        Math.sin(tRef.current) * earthRadius * 0.28,
         Math.sin(tRef.current) * r
       );
       orbitRef.current.rotation.y = -tRef.current;
@@ -95,8 +136,8 @@ function IssOrbitalProp({ earthRadius, paused = false }: { earthRadius: number; 
 }
 
 /**
- * Declarative 3D planet/star renderer driven entirely by CelestialBodySpec.
- * Switches cleanly between intact sphere and CutawaySphere via `visible` flags.
+ * NASA / Solar System Scope atlas-grade 3D planet & star renderer.
+ * Instant procedural fallback swapped seamlessly for real WebP maps once loaded.
  */
 export function PlanetRenderer({
   body,
@@ -106,6 +147,7 @@ export function PlanetRenderer({
   onSelectLayer,
   showPhoton = false,
   paused = false,
+  sunWorldPos = DEFAULT_SUN_WORLD_POS,
 }: PlanetRendererProps) {
   const { visual } = body;
   const r = radius ?? visual.mapScale;
@@ -113,39 +155,95 @@ export function PlanetRenderer({
   const isEarth = visual.preset === 'terrestrial';
   const isBlackHole = visual.preset === 'black_hole';
   const isMars = body.id === 'mars';
+  const isMoon = body.id === 'moon';
 
   const spinRef = useRef<THREE.Mesh | null>(null);
   const cloudRef = useRef<THREE.Mesh | null>(null);
-  const starMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const pulseRef = useRef(0);
 
-  const textures = useMemo(() => {
-    return getPlanetTextures(visual.textures.proceduralFallback);
-  }, [visual.textures.proceduralFallback]);
+  const textures = usePlanetTextures(visual.textures.proceduralFallback);
+
+  const earthNormalScale = useMemo(() => new THREE.Vector2(1.4, 1.4), []);
 
   const geos = useMemo(() => {
-    const sphere = new THREE.SphereGeometry(r, 44, 32);
-    const clouds = new THREE.SphereGeometry(r * 1.022, 36, 24);
+    const sphere = new THREE.SphereGeometry(r, 48, 34);
+    const night = isEarth ? new THREE.SphereGeometry(r * 1.006, 40, 28) : null;
+    const clouds = isEarth ? new THREE.SphereGeometry(r * 1.019, 40, 28) : null;
     const ring = visual.rings
       ? new THREE.RingGeometry(r * visual.rings.innerRadiusRatio, r * visual.rings.outerRadiusRatio, 48)
       : isBlackHole
         ? new THREE.RingGeometry(r * 1.25, r * 2.15, 48)
         : null;
-    return { sphere, clouds, ring };
-  }, [r, visual.rings, isBlackHole]);
+    return { sphere, night, clouds, ring };
+  }, [r, isEarth, visual.rings, isBlackHole]);
+
+  // Animated boiling-plasma GLSL material for the Sun
+  const solarMat = useMemo(() => {
+    if (!isStar) return null;
+    return createSolarSurfaceMaterial(textures.map);
+    // Intentionally create once per star mount; swap uMap via effect when real WebP loads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStar]);
+
+  // Additive dark-side city lights ShaderMaterial for Earth
+  const nightMat = useMemo(() => {
+    if (!isEarth || !textures.night) return null;
+    return new THREE.ShaderMaterial({
+      vertexShader: NIGHT_VERT,
+      fragmentShader: NIGHT_FRAG,
+      uniforms: {
+        uNightMap: { value: textures.night },
+        uSunWorldPos: { value: new THREE.Vector3(sunWorldPos[0], sunWorldPos[1], sunWorldPos[2]) },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    // Swap uniforms via effects to avoid recreating shader programs on light updates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEarth]);
+
+  useEffect(() => {
+    if (solarMat) {
+      solarMat.uniforms.uMap.value = textures.map;
+    }
+  }, [solarMat, textures.map]);
+
+  useEffect(() => {
+    if (nightMat && textures.night) {
+      nightMat.uniforms.uNightMap.value = textures.night;
+    }
+  }, [nightMat, textures.night]);
+
+  useEffect(() => {
+    if (nightMat) {
+      nightMat.uniforms.uSunWorldPos.value.set(sunWorldPos[0], sunWorldPos[1], sunWorldPos[2]);
+    }
+  }, [nightMat, sunWorldPos]);
 
   useEffect(() => {
     return () => {
       geos.sphere.dispose();
-      geos.clouds.dispose();
+      geos.night?.dispose();
+      geos.clouds?.dispose();
       geos.ring?.dispose();
     };
   }, [geos]);
 
+  useEffect(() => {
+    return () => {
+      solarMat?.dispose();
+    };
+  }, [solarMat]);
+
+  useEffect(() => {
+    return () => {
+      nightMat?.dispose();
+    };
+  }, [nightMat]);
+
   useFrame((_, delta) => {
     if (paused) return;
     const dt = Math.min(delta, 0.05);
-    pulseRef.current += dt;
 
     if (!cutawayOpen && spinRef.current) {
       spinRef.current.rotation.y += dt * visual.rotationSpeed;
@@ -153,8 +251,8 @@ export function PlanetRenderer({
     if (!cutawayOpen && cloudRef.current) {
       cloudRef.current.rotation.y += dt * (visual.rotationSpeed * 1.32);
     }
-    if (isStar && starMatRef.current) {
-      starMatRef.current.emissiveIntensity = 1.08 + Math.sin(pulseRef.current * 2.1) * 0.09;
+    if (solarMat) {
+      solarMat.uniforms.uTime.value += dt;
     }
   });
 
@@ -165,45 +263,83 @@ export function PlanetRenderer({
       {/* Intact sphere group (kept mounted with visible toggle to avoid shader hitching) */}
       <group visible={!cutawayOpen}>
         <mesh ref={spinRef} geometry={geos.sphere}>
-          {isStar ? (
-            <meshStandardMaterial
-              ref={starMatRef}
-              map={textures.map}
-              emissive="#FF9E2B"
-              emissiveMap={textures.map}
-              emissiveIntensity={1.18}
-              roughness={0.5}
-              metalness={0}
-              toneMapped
-            />
+          {isStar && solarMat ? (
+            <primitive object={solarMat} attach="material" />
           ) : isBlackHole ? (
             <meshBasicMaterial color="#0A0E22" />
+          ) : isEarth ? (
+            <meshPhongMaterial
+              key={textures.isReal ? 'earth-real' : 'earth-proc'}
+              map={textures.map}
+              normalMap={textures.normal}
+              normalScale={earthNormalScale}
+              specularMap={textures.specular}
+              specular="#4A83B8"
+              shininess={20}
+              emissive="#07122B"
+              emissiveIntensity={0.28}
+            />
+          ) : isMoon ? (
+            <meshStandardMaterial
+              key={textures.isReal ? 'moon-real' : 'moon-proc'}
+              map={textures.map}
+              bumpMap={textures.bump}
+              bumpScale={0.07}
+              roughness={0.95}
+              metalness={0.02}
+            />
+          ) : isMars ? (
+            <meshStandardMaterial
+              key={textures.isReal ? 'mars-real' : 'mars-proc'}
+              map={textures.map}
+              bumpMap={textures.bump}
+              bumpScale={0.055}
+              roughness={0.9}
+              metalness={0.02}
+            />
           ) : (
             <meshStandardMaterial
               map={textures.map}
-              roughness={isEarth ? 0.68 : 0.92}
-              metalness={isEarth ? 0.06 : 0.02}
-              emissive={isEarth ? '#0E2952' : '#0B1128'}
-              emissiveIntensity={isEarth ? 0.14 : 0}
+              roughness={0.92}
+              metalness={0.02}
             />
+          )}
+
+          {/* Earth real night-side city lights nested inside spinRef for exact continent alignment */}
+          {isEarth && geos.night && nightMat && (
+            <mesh geometry={geos.night} material={nightMat} raycast={() => null} />
           )}
         </mesh>
 
-        {/* Earth translucent cloud deck */}
-        {isEarth && textures.clouds && (
+        {/* Earth rotating cloud deck */}
+        {isEarth && geos.clouds && textures.clouds && (
           <mesh ref={cloudRef} geometry={geos.clouds} raycast={() => null}>
-            <meshStandardMaterial
-              map={textures.clouds}
-              transparent
-              opacity={0.78}
-              depthWrite={false}
-              roughness={0.95}
-              metalness={0}
-            />
+            {textures.isReal ? (
+              <meshStandardMaterial
+                key="clouds-real"
+                color="#F4F8FF"
+                alphaMap={textures.clouds}
+                transparent
+                opacity={0.78}
+                depthWrite={false}
+                roughness={0.95}
+                metalness={0}
+              />
+            ) : (
+              <meshStandardMaterial
+                key="clouds-proc"
+                map={textures.clouds}
+                transparent
+                opacity={0.72}
+                depthWrite={false}
+                roughness={0.95}
+                metalness={0}
+              />
+            )}
           </mesh>
         )}
 
-        {/* Rings (Saturn / Stage 2+ ringed giants / black hole accretion disk) */}
+        {/* Rings (Stage 2+ ringed giants / black hole accretion disk) */}
         {geos.ring && (visual.rings || isBlackHole) && (
           <mesh
             geometry={geos.ring}
@@ -222,43 +358,61 @@ export function PlanetRenderer({
           </mesh>
         )}
 
-        {/* Atmospheric Fresnel glow / double corona for Sun */}
+        {/* Soft BackSide atmosphere/corona halos (zero razor-sharp FrontSide dark-limb rings!) */}
         {isStar ? (
           <>
             <AtmosphereGlow
-              radius={r * 1.15}
-              color="#FF9E30"
-              intensity={0.92}
-              power={2.1}
+              radius={r * 1.24}
+              color="#FFB238"
+              intensity={0.95}
+              power={3.8}
               side="back"
               pulseSpeed={1.6}
-              pulseAmount={0.08}
+              pulseAmount={0.07}
               paused={paused}
             />
             <AtmosphereGlow
-              radius={r * 1.38}
-              color="#FF6B2B"
-              intensity={0.48}
-              power={3.1}
+              radius={r * 1.56}
+              color="#FF6E24"
+              intensity={0.62}
+              power={5.2}
               side="back"
               pulseSpeed={1.05}
-              pulseAmount={0.11}
+              pulseAmount={0.09}
               paused={paused}
             />
           </>
+        ) : isEarth ? (
+          <AtmosphereGlow
+            radius={r * 1.19}
+            color="#4DA6FF"
+            intensity={0.82}
+            power={4.4}
+            side="back"
+            paused={paused}
+          />
+        ) : isMars ? (
+          <AtmosphereGlow
+            radius={r * 1.12}
+            color="#E8824F"
+            intensity={0.38}
+            power={5.0}
+            side="back"
+            paused={paused}
+          />
         ) : visual.atmosphereColorHex ? (
           <AtmosphereGlow
-            radius={isMars ? r * 1.075 : r * 1.11}
+            radius={r * 1.14}
             color={visual.atmosphereColorHex}
-            intensity={visual.atmosphereIntensity ?? (isMars ? 0.42 : 0.85)}
-            power={isMars ? 3.2 : 2.5}
+            intensity={visual.atmosphereIntensity ?? 0.5}
+            power={4.6}
             side="back"
             paused={paused}
           />
         ) : null}
       </group>
 
-      {/* Quarter cutaway view (rendered only when body has cutaway layers) */}
+      {/* Quarter cutaway view (outer shell uses the live loaded NASA albedo texture!) */}
       {body.cutawayLayers.length > 0 && (
         <group visible={cutawayOpen}>
           <CutawaySphere

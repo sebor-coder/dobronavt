@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { CELESTIAL_BODIES } from '../src/data/celestial/index.ts';
 import { INTEREST_BRANCH_IDS } from '../src/data/branches.ts';
 import { ORBI_SCRIPTS } from '../src/data/orbiScripts/index.ts';
+import { ORBI_VOICE_FILES } from '../src/data/orbiVoiceManifest.ts';
 import { DAD_PROMPTS } from '../src/data/dadPrompts/index.ts';
 
 const FORBIDDEN_PHRASES = [
@@ -101,6 +104,49 @@ for (const prompt of DAD_PROMPTS) {
   }
   checkForbidden(prompt.title, `dadPrompts.${prompt.id}.title`);
   checkForbidden(prompt.description, `dadPrompts.${prompt.id}.description`);
+}
+
+// Verify real NASA/SolarSystemScope WebP textures exist
+const REQUIRED_TEXTURES = [
+  'earth_day.webp',
+  'earth_night.webp',
+  'earth_clouds.webp',
+  'earth_normal.webp',
+  'earth_specular.webp',
+  'moon_albedo.webp',
+  'moon_bump.webp',
+  'mars_albedo.webp',
+  'mars_bump.webp',
+  'sun_albedo.webp',
+  'stars_milky_way.webp',
+];
+const publicDir = path.join(process.cwd(), 'public');
+for (const tex of REQUIRED_TEXTURES) {
+  const p = path.join(publicDir, 'textures', tex);
+  if (!fs.existsSync(p) || fs.statSync(p).size < 1000) {
+    errors.push(`Отсутствует или пустая текстура public/textures/${tex}`);
+  }
+}
+
+// Verify all 16 cards (12 basic + 4 deep) and all ORBI_VOICE_FILES entries have real MP3s
+for (const body of CELESTIAL_BODIES) {
+  for (const card of body.factCards) {
+    if (!ORBI_VOICE_FILES[card.id]) {
+      errors.push(`Нет записи озвучки в ORBI_VOICE_FILES для карточки ${card.id}`);
+    }
+  }
+  if (!ORBI_VOICE_FILES[body.deepCard.id]) {
+    errors.push(`Нет записи озвучки в ORBI_VOICE_FILES для карточки ${body.deepCard.id}`);
+  }
+}
+for (const [voiceId, relPath] of Object.entries(ORBI_VOICE_FILES)) {
+  if (relPath.startsWith('/')) {
+    errors.push(`Путь озвучки ${voiceId} не должен начинаться с "/": ${relPath}`);
+  }
+  const fullPath = path.join(publicDir, relPath);
+  if (!fs.existsSync(fullPath) || fs.statSync(fullPath).size < 1500) {
+    errors.push(`Отсутствует или повреждён MP3 для ${voiceId}: public/${relPath}`);
+  }
 }
 
 if (errors.length > 0) {

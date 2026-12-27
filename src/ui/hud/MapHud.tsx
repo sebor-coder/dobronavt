@@ -1,17 +1,25 @@
-import { BookOpen, Scale, Volume2, VolumeX } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { useMemo } from 'react';
+import { BookOpen, LocateFixed, Move } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
-import { getOrbiLine } from '@/data/orbiScripts';
+import { CELESTIAL_BODIES } from '@/data/celestial';
+import { mapLabelDomRefs, mapLabelHoveredId } from '@/engine/mapLabelProjection';
+import { resetSolarMapCamera } from '@/engine/SolarMapScene';
 import { useAppStore } from '@/store/useAppStore';
 import { OrbiWidget } from '@/ui/orbi';
 import { TopBar } from './TopBar';
 
 export function MapHud() {
   const openLogbook = useAppStore((s) => s.openLogbook);
-  const toggleMasterMute = useAppStore((s) => s.toggleMasterMute);
-  const masterMuted = useAppStore((s) => s.settings.audio.masterMuted);
+  const openObject = useAppStore((s) => s.openObject);
   const sayOrbi = useAppStore((s) => s.sayOrbi);
   const logbook = useAppStore((s) => s.logbook);
+  const hasRotatedMap = useAppStore((s) => s.hasRotatedMap);
+
+  const solarBodies = useMemo(
+    () => CELESTIAL_BODIES.filter((b) => b.mapZone === 'solar_system'),
+    []
+  );
 
   const totalStamps = Object.values(logbook).reduce(
     (sum, entry) => sum + entry.earnedStampIds.length,
@@ -19,90 +27,146 @@ export function MapHud() {
   );
 
   function handleOrbiHint() {
-    const line = getOrbiLine('map_idle_hint');
-    sayOrbi(line.text, line.mood);
-    audioEngine.playOrbiMood(line.mood);
+    audioEngine.unlock();
+    sayOrbi(
+      'Крути космос пальцем во все стороны и нажми на любую планету!',
+      'curious',
+      'map_rotate_hint'
+    );
   }
 
   return (
-    <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
-      {/* Top Bar: Captain badge + Hyperjump battery + Sound & 3s Dad Gear */}
-      <TopBar mode="map" showHyperjump showGear />
+    <>
+      {/* Ref-projected 2D planet pill labels (no drei <Html> portals, zero React 19 unmount errors) */}
+      <div className="pointer-events-none fixed inset-0 z-[15]">
+        {solarBodies.map((body) => {
+          const isStamped = Boolean(logbook[body.id]?.earnedStampIds.includes(`${body.id}_core`));
+          return (
+            <button
+              key={body.id}
+              ref={(el) => {
+                mapLabelDomRefs[body.id] = el;
+              }}
+              type="button"
+              onClick={() => {
+                audioEngine.unlock();
+                audioEngine.playSfx('ui_tap');
+                openObject(body.id);
+              }}
+              onPointerEnter={() => {
+                mapLabelHoveredId.current = body.id;
+              }}
+              onPointerLeave={() => {
+                if (mapLabelHoveredId.current === body.id) {
+                  mapLabelHoveredId.current = null;
+                }
+              }}
+              className={[
+                'flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold tracking-wide shadow-lg select-none cursor-pointer',
+                'border backdrop-blur-md transition-[background-color,border-color,box-shadow,color] duration-150',
+                'hover:border-[#5CE0FF] hover:bg-[#162756]/95 hover:text-white hover:shadow-[0_0_18px_rgba(79,216,247,0.5)]',
+                isStamped
+                  ? 'border-[#4FD8F7]/60 bg-[#0F193A]/88 text-[#F2F6FF]'
+                  : 'border-[#7BA0D4]/48 bg-[#0F193A]/84 text-[#EEF4FF]',
+              ].join(' ')}
+              style={{
+                position: 'fixed',
+                left: 0,
+                top: 0,
+                minHeight: '42px',
+                opacity: 0,
+                pointerEvents: 'none',
+                willChange: 'transform',
+              }}
+              aria-label={`Открыть ${body.name}`}
+            >
+              <span>{body.name}</span>
+              <span
+                className={[
+                  'inline-flex h-5 w-5 items-center justify-center rounded-full text-xs leading-none',
+                  isStamped ? 'bg-[#3CD49A]/28 text-[#68F4BE]' : 'bg-[#FFB534]/28 text-[#FFD985]',
+                ].join(' ')}
+              >
+                {isStamped ? '✓' : '✨'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Bottom Row: Orbi (left-bottom) + 3 Squircle Portals (right-bottom thumb arc) */}
-      <div className="flex items-end justify-between gap-4">
-        <div className="pointer-events-auto max-w-[440px]">
-          <OrbiWidget bodyId={null} onTapHint={handleOrbiHint} />
+      <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+        {/* Top Bar: Captain badge + compact ★ progress chip + Sound & 3s Dad Gear */}
+        <TopBar mode="map" showHyperjump showGear />
+
+        {/* Center-bottom soft disappearing gesture chip (hides once map is rotated) */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-[132px] z-20 flex justify-center px-6">
+          <AnimatePresence>
+            {!hasRotatedMap && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.3 }}
+                className="cockpit-tile pointer-events-none inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-bold text-[#F4F7FC] shadow-lg"
+              >
+                <Move size={17} className="shrink-0 text-[#38D9F5]" />
+                <span>Крути космос пальцем и нажми на планету</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        <nav
-          aria-label="Порталы корабля"
-          className="pointer-events-auto flex items-end gap-3"
-        >
-          {/* Журнал */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94, y: 2 }}
-            onClick={() => {
-              audioEngine.unlock();
-              audioEngine.playSfx('ui_tap');
-              openLogbook('stamps');
-            }}
-            className="cockpit-tile relative flex h-[84px] w-[96px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] border-[#A78BFA]/55 transition-colors hover:bg-[#24325B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A78BFA]"
-          >
-            {totalStamps > 0 && (
-              <span className="tabular-nums absolute -top-2 -right-2 flex h-[26px] min-w-[26px] items-center justify-center rounded-full bg-[#A78BFA] px-1.5 text-[12px] font-extrabold text-[#1A112E] shadow-md">
-                {totalStamps}
-              </span>
-            )}
-            <BookOpen size={28} strokeWidth={2.2} className="text-[#A78BFA]" />
-            <span className="font-display text-[14px] font-bold text-[#F4F7FC]">
-              Журнал
-            </span>
-          </motion.button>
+        {/* Bottom Row: Orbi (left-bottom) + ONLY 2 clean portals: Журнал & Центр */}
+        <div className="flex items-end justify-between gap-4">
+          <div className="pointer-events-auto max-w-[420px]">
+            <OrbiWidget bodyId={null} onTapHint={handleOrbiHint} />
+          </div>
 
-          {/* Сравнить */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94, y: 2 }}
-            onClick={() => {
-              audioEngine.unlock();
-              audioEngine.playSfx('ui_tap');
-              openLogbook('compare');
-            }}
-            className="cockpit-tile flex h-[84px] w-[96px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] border-[#2EE6A6]/55 transition-colors hover:bg-[#24325B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2EE6A6]"
+          <nav
+            aria-label="Порталы корабля"
+            className="pointer-events-auto flex items-end gap-3"
           >
-            <Scale size={28} strokeWidth={2.2} className="text-[#2EE6A6]" />
-            <span className="font-display text-[14px] font-bold text-[#F4F7FC]">
-              Сравнить
-            </span>
-          </motion.button>
-
-          {/* Звук */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94, y: 2 }}
-            onClick={() => {
-              audioEngine.unlock();
-              toggleMasterMute();
-              audioEngine.syncSettings();
-              if (masterMuted) {
+            {/* Журнал (Stamps, Cards, Compare Planets, Records) */}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94, y: 2 }}
+              onClick={() => {
+                audioEngine.unlock();
                 audioEngine.playSfx('ui_tap');
-              }
-            }}
-            className="cockpit-tile flex h-[84px] w-[96px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] border-[#38D9F5]/55 transition-colors hover:bg-[#24325B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
-          >
-            {masterMuted ? (
-              <VolumeX size={28} strokeWidth={2.2} className="text-[#B8C6E0]" />
-            ) : (
-              <Volume2 size={28} strokeWidth={2.2} className="text-[#38D9F5]" />
-            )}
-            <span className="font-display text-[14px] font-bold text-[#F4F7FC]">
-              {masterMuted ? 'Тихо' : 'Звук'}
-            </span>
-          </motion.button>
-        </nav>
+                openLogbook('stamps');
+              }}
+              className="cockpit-tile relative flex h-[84px] w-[104px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] border-[#A78BFA]/60 transition-colors hover:bg-[#24325B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A78BFA]"
+            >
+              {totalStamps > 0 && (
+                <span className="tabular-nums absolute -top-2 -right-2 flex h-[26px] min-w-[26px] items-center justify-center rounded-full bg-[#A78BFA] px-1.5 text-[12px] font-extrabold text-[#1A112E] shadow-md">
+                  {totalStamps}
+                </span>
+              )}
+              <BookOpen size={28} strokeWidth={2.2} className="text-[#A78BFA]" />
+              <span className="font-display text-[15px] font-bold text-[#F4F7FC]">
+                Журнал
+              </span>
+            </motion.button>
+
+            {/* Центр (re-centers the 360° Solar Map camera) */}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94, y: 2 }}
+              onClick={() => {
+                audioEngine.unlock();
+                audioEngine.playSfx('ui_tap');
+                resetSolarMapCamera();
+              }}
+              className="cockpit-tile flex h-[84px] w-[104px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[22px] border-[#38D9F5]/60 transition-colors hover:bg-[#24325B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
+            >
+              <LocateFixed size={28} strokeWidth={2.2} className="text-[#38D9F5]" />
+              <span className="font-display text-[15px] font-bold text-[#F4F7FC]">
+                Центр
+              </span>
+            </motion.button>
+          </nav>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -3,8 +3,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowLeft,
   Compass,
-  RotateCcw,
   Settings,
+  Star,
   Volume2,
   VolumeX,
   Zap,
@@ -20,7 +20,6 @@ export interface TopBarProps {
   subtitle?: string;
   backLabel?: string;
   onBack?: () => void;
-  onBackToObject?: () => void;
   showHyperjump?: boolean;
   showGear?: boolean;
   className?: string;
@@ -35,9 +34,8 @@ export function TopBar({
   mode = 'subview',
   title,
   subtitle,
-  backLabel = 'Карта',
+  backLabel = 'В космос',
   onBack,
-  onBackToObject,
   showHyperjump = false,
   showGear = true,
   className = '',
@@ -151,7 +149,7 @@ export function TopBar({
     <header
       className={`pointer-events-none relative z-40 flex w-full items-center justify-between gap-3 ${className}`}
     >
-      {/* Left slot: Captain badge (map) OR 1-tap ← Карта */}
+      {/* Left slot: Captain badge (map) OR single clear ← В космос button */}
       <div className="pointer-events-auto flex items-center gap-2.5">
         {mode === 'map' ? (
           <div className="cockpit-glass flex min-h-[56px] items-center gap-3 rounded-[20px] px-4 py-2">
@@ -172,32 +170,15 @@ export function TopBar({
             type="button"
             whileTap={{ scale: 0.95, y: 2 }}
             onClick={handleBackClick}
-            className="cockpit-glass font-display flex min-h-[56px] min-w-[120px] cursor-pointer items-center justify-center gap-2 rounded-[20px] px-4 py-2 text-[17px] font-bold text-[#F4F7FC] transition-colors hover:bg-[#1B2847]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
+            className="cockpit-glass font-display flex min-h-[56px] min-w-[140px] cursor-pointer items-center justify-center gap-2 rounded-[20px] px-4 py-2 text-[17px] font-bold text-[#F4F7FC] transition-colors hover:bg-[#1B2847]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
           >
             <ArrowLeft size={21} strokeWidth={2.5} className="text-[#38D9F5]" />
             <span>{backLabel}</span>
           </motion.button>
         )}
-
-        {onBackToObject && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95, y: 2 }}
-            aria-label="К обзору планеты"
-            title="К обзору планеты"
-            onClick={() => {
-              audioEngine.unlock();
-              audioEngine.playSfx('ui_tap');
-              onBackToObject();
-            }}
-            className="cockpit-tile flex h-[56px] w-[56px] cursor-pointer items-center justify-center rounded-[18px] text-[#B8C6E0] transition-colors hover:bg-[#263861] hover:text-[#F4F7FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
-          >
-            <RotateCcw size={21} strokeWidth={2.2} />
-          </motion.button>
-        )}
       </div>
 
-      {/* Center slot: Hyperjump battery OR View/Object title */}
+      {/* Center slot: Compact ★ progress chip (map) OR View/Object title */}
       <div className="pointer-events-auto flex min-w-0 flex-1 justify-center px-2">
         {showHyperjump && showHyperjumpProgress ? (
           <motion.button
@@ -208,39 +189,35 @@ export function TopBar({
               audioEngine.playSfx('ui_tap');
               openHyperjump();
             }}
-            className={`cockpit-tile flex min-h-[56px] cursor-pointer items-center gap-3 rounded-[20px] px-5 py-2 transition-colors hover:bg-[#223359] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5] ${
+            aria-label={
               isHyperjumpReady
-                ? 'animate-gentle-pulse border-[#38D9F5]/80 shadow-[0_0_24px_rgba(56,217,245,0.42)]'
+                ? `Гиперпрыжок готов: ${coreCount} из ${totalCore}`
+                : `Открыто миров: ${coreCount} из ${totalCore}`
+            }
+            className={`cockpit-tile flex min-h-[52px] cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 transition-colors hover:bg-[#223359] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5] ${
+              isHyperjumpReady
+                ? 'animate-gentle-pulse border-[#38D9F5]/85 shadow-[0_0_24px_rgba(56,217,245,0.45)]'
                 : ''
             }`}
           >
-            <Zap
-              size={20}
-              className={isHyperjumpReady ? 'text-[#38D9F5]' : 'text-[#F5A623]'}
-              fill={isHyperjumpReady ? '#38D9F5' : 'none'}
-            />
-            <span className="font-display hidden text-[14px] font-bold tracking-[0.04em] text-[#F4F7FC] sm:inline">
-              ГИПЕРПРЫЖОК
-            </span>
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              {STAGE_1_BODY_IDS.map((bodyId, idx) => {
-                const earned = idx < coreCount;
-                return (
-                  <span
-                    key={bodyId}
-                    className="h-[12px] w-[12px] rounded-full border transition-all"
-                    style={{
-                      backgroundColor: earned ? '#38D9F5' : 'rgba(15, 23, 43, 0.85)',
-                      borderColor: earned ? '#A8F0FF' : 'rgba(184, 198, 224, 0.35)',
-                      boxShadow: earned ? '0 0 8px rgba(56,217,245,0.75)' : 'none',
-                    }}
-                  />
-                );
-              })}
-            </div>
-            <span className="tabular-nums font-display text-[15px] font-bold text-[#38D9F5]">
-              {coreCount}/{totalCore}
-            </span>
+            {isHyperjumpReady ? (
+              <>
+                <Zap size={19} className="text-[#38D9F5]" fill="#38D9F5" />
+                <span className="font-display text-[15px] font-bold text-[#F4F7FC]">
+                  Гиперпрыжок
+                </span>
+                <span className="tabular-nums font-display text-[15px] font-bold text-[#38D9F5]">
+                  {coreCount}/{totalCore}
+                </span>
+              </>
+            ) : (
+              <>
+                <Star size={19} className="text-[#FFD166]" fill="#FFD166" />
+                <span className="tabular-nums font-display text-[16px] font-bold text-[#F4F7FC]">
+                  {coreCount}/{totalCore}
+                </span>
+              </>
+            )}
           </motion.button>
         ) : title ? (
           <div className="cockpit-tile flex min-h-[56px] max-w-[380px] flex-col items-center justify-center rounded-[20px] px-5 py-1.5 text-center">
@@ -256,7 +233,7 @@ export function TopBar({
         ) : null}
       </div>
 
-      {/* Right slot: Mute + subtle 3s long-press Settings gear */}
+      {/* Right slot: ONE single Sound mute toggle + subtle dimmed 3s long-press Settings gear */}
       <div className="pointer-events-auto relative flex items-center gap-2">
         <motion.button
           type="button"
@@ -290,7 +267,7 @@ export function TopBar({
               onPointerCancel={() => cancelHold(false)}
               onContextMenu={(e) => e.preventDefault()}
               className="relative flex h-[56px] w-[56px] cursor-pointer touch-none items-center justify-center rounded-[18px] text-[#B8C6E0] transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]"
-              style={{ opacity: holdProgress > 0 ? 1 : 0.55 }}
+              style={{ opacity: holdProgress > 0 ? 1 : 0.48 }}
             >
               {/* Circular SVG long-press ring */}
               <svg

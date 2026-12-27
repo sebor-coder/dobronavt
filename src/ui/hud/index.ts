@@ -5,3 +5,6 @@ export { MapHud } from './MapHud';
 
 export { ObjectInspectHud } from './ObjectInspectHud';
 export type { ObjectInspectHudProps } from './ObjectInspectHud';
+
+export { WorldModeDock } from './WorldModeDock';
+export type { WorldModeDockProps } from './WorldModeDock';

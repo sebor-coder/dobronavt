@@ -897,33 +897,34 @@ export function OrbiAvatar({
           {renderMouth()}
         </motion.g>
 
-        {/* Mood Prop: Floating Tiny Cyan Holographic Ringed Planet (curious) */}
-        {isCurious && (
-          <motion.g
-            transform={isPortrait ? 'translate(154 96) scale(0.86)' : 'translate(32 114)'}
-            animate={reducedMotion ? { y: 0 } : { y: [0, -5.5, 0] }}
-            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            <circle cx="0" cy="0" r="14" fill="#45E6F5" opacity="0.14" filter={`url(#${id('soft-glow')})`} />
-            {/* Back ring */}
-            <path
-              d="M -18 2 A 18 5.5 -14 0 1 18 -2"
-              fill="none"
-              stroke="#7FF5FF"
-              strokeWidth="2.1"
-              opacity="0.7"
-            />
-            <circle cx="0" cy="0" r="8.5" fill={`url(#${id('holo-planet')})`} stroke="#A6FBFF" strokeWidth="0.9" />
-            {/* Planet band stripe */}
-            <path d="M -7.5 1 Q 0 3.5 7.5 -1" fill="none" stroke="#CFFEFF" strokeWidth="1.2" opacity="0.6" />
-            {/* Front ring */}
-            <path
-              d="M -18 2 A 18 5.5 -14 0 0 18 -2"
-              fill="none"
-              stroke="#A8FAFF"
-              strokeWidth="2.3"
-            />
-          </motion.g>
+        {/* Mood Prop: Floating Tiny Cyan Holographic Ringed Planet (curious, hidden in tight portrait medallion) */}
+        {isCurious && !isPortrait && (
+          <g transform="translate(32 114)">
+            <motion.g
+              animate={reducedMotion ? { y: 0 } : { y: [0, -5.5, 0] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+            >
+              <circle cx="0" cy="0" r="14" fill="#45E6F5" opacity="0.14" filter={`url(#${id('soft-glow')})`} />
+              {/* Back ring */}
+              <path
+                d="M -18 2 A 18 5.5 -14 0 1 18 -2"
+                fill="none"
+                stroke="#7FF5FF"
+                strokeWidth="2.1"
+                opacity="0.7"
+              />
+              <circle cx="0" cy="0" r="8.5" fill={`url(#${id('holo-planet')})`} stroke="#A6FBFF" strokeWidth="0.9" />
+              {/* Planet band stripe */}
+              <path d="M -7.5 1 Q 0 3.5 7.5 -1" fill="none" stroke="#CFFEFF" strokeWidth="1.2" opacity="0.6" />
+              {/* Front ring */}
+              <path
+                d="M -18 2 A 18 5.5 -14 0 0 18 -2"
+                fill="none"
+                stroke="#A8FAFF"
+                strokeWidth="2.3"
+              />
+            </motion.g>
+          </g>
         )}
 
         {/* Mood Prop: Sparkling Star Accents (amazed) */}

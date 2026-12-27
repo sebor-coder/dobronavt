@@ -46,7 +46,7 @@ export function SpaceCanvas({ children, className }: SpaceCanvasProps) {
       <Canvas
         dpr={dpr}
         frameloop={paused ? 'demand' : 'always'}
-        camera={{ fov: 40, near: 0.1, far: 120, position: [0, 4.3, 10.6] }}
+        camera={{ fov: 40, near: 0.1, far: 180, position: [0, 4.8, 11.4] }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',

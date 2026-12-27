@@ -21,7 +21,7 @@ import { applyRadarEvent, createInitialRadarState } from './radarEngine';
 import { safeLocalStorage } from './safeStorage';
 
 export const CURRENT_STORE_VERSION = 1;
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -88,6 +88,7 @@ export interface OrbiBubbleState {
   id: string;
   text: string;
   mood: OrbiMood;
+  voiceId?: string;
   audioUrl?: string;
   timestamp: number;
 }
@@ -120,6 +121,7 @@ export interface AppStoreState extends PersistedAppData {
   sessionBonusMs: number;
   activityBusy: boolean;
   isPortrait: boolean;
+  hasRotatedMap: boolean;
   hasRotatedPlanet: Record<string, boolean>;
   parentalGateOpen: boolean;
   swUpdateReady: boolean;
@@ -140,13 +142,14 @@ export interface AppStoreState extends PersistedAppData {
   selectLayer: (layerId: string | null, bodyId?: string) => void;
   setFactOverlayOpen: (open: boolean) => void;
   setLogbookTab: (tab: LogbookTab) => void;
+  markMapRotated: () => void;
   markPlanetRotated: (bodyId: string) => void;
   setPortrait: (portrait: boolean) => void;
   setActivityBusy: (busy: boolean) => void;
   setSwUpdateReady: (ready: boolean) => void;
 
   // Orbi & audio/celebrations
-  sayOrbi: (text: string, mood?: OrbiMood, audioUrl?: string) => void;
+  sayOrbi: (text: string, mood?: OrbiMood, voiceId?: string, audioUrl?: string) => void;
   clearOrbiBubble: () => void;
   dismissStampCelebration: () => void;
 
@@ -220,6 +223,7 @@ export const useAppStore = create<AppStoreState>()(
       sessionBonusMs: 0,
       activityBusy: false,
       isPortrait: false,
+      hasRotatedMap: false,
       hasRotatedPlanet: {},
       parentalGateOpen: false,
       swUpdateReady: false,
@@ -241,6 +245,7 @@ export const useAppStore = create<AppStoreState>()(
               s.profile.droidName
             ),
             mood: 'happy',
+            voiceId: 'map_welcome',
             timestamp: Date.now(),
           },
         }));
@@ -330,6 +335,7 @@ export const useAppStore = create<AppStoreState>()(
             id: makeId('orb'),
             text: formatCaptainText(body.orbiHook, s.profile.captainName, s.profile.droidName),
             mood: 'curious',
+            voiceId: `${bodyId.replace('-iss', '')}_hook`,
             timestamp: Date.now(),
           },
         });
@@ -432,6 +438,11 @@ export const useAppStore = create<AppStoreState>()(
       setFactOverlayOpen: (open) => set({ isFactOverlayOpen: open }),
       setLogbookTab: (tab) => set({ activeLogbookTab: tab }),
 
+      markMapRotated: () => {
+        if (get().hasRotatedMap) return;
+        set({ hasRotatedMap: true });
+      },
+
       markPlanetRotated: (bodyId) => {
         if (get().hasRotatedPlanet[bodyId]) return;
         set((s) => ({
@@ -443,13 +454,14 @@ export const useAppStore = create<AppStoreState>()(
       setActivityBusy: (activityBusy) => set({ activityBusy }),
       setSwUpdateReady: (swUpdateReady) => set({ swUpdateReady }),
 
-      sayOrbi: (text, mood = 'idle', audioUrl) => {
+      sayOrbi: (text, mood = 'idle', voiceId, audioUrl) => {
         const s = get();
         set({
           orbiBubble: {
             id: makeId('orb'),
             text: formatCaptainText(text, s.profile.captainName, s.profile.droidName),
             mood,
+            voiceId,
             audioUrl,
             timestamp: Date.now(),
           },
@@ -760,6 +772,7 @@ export const useAppStore = create<AppStoreState>()(
           restWarningShown: false,
           sessionStartedAt: Date.now(),
           sessionBonusMs: 0,
+          hasRotatedMap: false,
           hasRotatedPlanet: {},
           parentalGateOpen: false,
         });

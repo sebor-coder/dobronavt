@@ -25,11 +25,11 @@ const FRESNEL_FRAG = /* glsl */ `
 
   void main() {
     float ndotv = dot(normalize(vNormal), normalize(vViewDir));
-    float fresnel = uIsBackSide > 0.5
-      ? pow(clamp(0.78 - ndotv, 0.0, 1.0), uPower)
-      : pow(clamp(1.0 - abs(ndotv), 0.0, 1.0), uPower);
-    float alpha = clamp(fresnel * uIntensity, 0.0, 1.0);
-    gl_FragColor = vec4(uColor * (0.95 + 0.35 * fresnel), alpha);
+    float rim = uIsBackSide > 0.5
+      ? pow(clamp(-ndotv, 0.0, 1.0), uPower)
+      : pow(clamp(1.0 - max(ndotv, 0.0), 0.0, 1.0), uPower);
+    float alpha = clamp(rim * uIntensity, 0.0, 1.0);
+    gl_FragColor = vec4(uColor * (1.0 + 0.25 * rim), alpha);
   }
 `;
 

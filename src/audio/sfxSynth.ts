@@ -211,14 +211,18 @@ function scheduleNoise(ctx: AudioContext, dest: AudioNode, opts: NoiseOptions): 
   };
 }
 
-function createOrbiBus(ctx: AudioContext, dest: AudioNode): { input: BiquadFilterNode; cleanup: () => void } {
+function createOrbiBus(
+  ctx: AudioContext,
+  dest: AudioNode,
+  gainScale = 1
+): { input: BiquadFilterNode; cleanup: () => void } {
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(ORBI_BUS_LOWPASS_HZ, ctx.currentTime);
   filter.Q.setValueAtTime(0.7, ctx.currentTime);
 
   const busGain = ctx.createGain();
-  busGain.gain.setValueAtTime(ORBI_BUS_GAIN, ctx.currentTime);
+  busGain.gain.setValueAtTime(ORBI_BUS_GAIN * Math.max(0.05, Math.min(1.5, gainScale)), ctx.currentTime);
 
   filter.connect(busGain);
   busGain.connect(dest);
@@ -232,14 +236,26 @@ function createOrbiBus(ctx: AudioContext, dest: AudioNode): { input: BiquadFilte
   };
 }
 
+export interface PlayOrbiMoodOptions {
+  /** Relative gain multiplier (0.05–1.5), e.g. 0.3 for a subtle intro chirp before MP3 speech. */
+  gainScale?: number;
+  /** Skip the 180ms anti-spam cooldown (used for soft intro chirps or immediate fallbacks). */
+  skipCooldown?: boolean;
+}
+
 /**
  * Play warm, musical emotional beep-boop for Orbi D1.
  * All moods route through lowpass 3800Hz, gain 0.22, with 180ms anti-spam cooldown.
  */
-export function playOrbiMood(ctx: AudioContext, dest: AudioNode, mood: OrbiMood): void {
-  if (!canPlay('__orbi_mood__', ORBI_MOOD_COOLDOWN_MS)) return;
+export function playOrbiMood(
+  ctx: AudioContext,
+  dest: AudioNode,
+  mood: OrbiMood,
+  options?: PlayOrbiMoodOptions
+): void {
+  if (!options?.skipCooldown && !canPlay('__orbi_mood__', ORBI_MOOD_COOLDOWN_MS)) return;
 
-  const { input, cleanup } = createOrbiBus(ctx, dest);
+  const { input, cleanup } = createOrbiBus(ctx, dest, options?.gainScale ?? 1);
   let cleanupMs = 950;
 
   switch (mood) {
