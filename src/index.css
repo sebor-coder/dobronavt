@@ -1,0 +1,192 @@
+@import "@fontsource/rubik/500.css";
+@import "@fontsource/rubik/600.css";
+@import "@fontsource/rubik/700.css";
+@import "@fontsource/nunito/500.css";
+@import "@fontsource/nunito/600.css";
+@import "@fontsource/nunito/700.css";
+@import "@fontsource/nunito/800.css";
+@import "tailwindcss";
+
+@theme {
+  /* Space backgrounds (no pure #000000) */
+  --color-space-abyss: #090E22;
+  --color-space-base: #0B1128;
+  --color-space-mid: #161E42;
+  --color-nebula-blue: #1F3061;
+  --color-nebula-violet: #2B2552;
+  --color-nebula-rose: #4C2A5A;
+  --color-star-white: #EEF4FF;
+  --color-star-warm: #FFE6B8;
+
+  /* Glass cockpit surfaces */
+  --color-hud-frame: #141E36;
+  --color-hud-elevated: #1B2847;
+  --color-hud-pressed: #0F172B;
+  --color-hud-border: rgba(184, 198, 224, 0.22);
+  --color-hud-border-highlight: rgba(184, 214, 255, 0.42);
+  --color-hud-scrim: rgba(9, 14, 34, 0.62);
+
+  /* Typography colors (WCAG AA+) */
+  --color-text-primary: #F4F7FC;
+  --color-text-secondary: #B8C6E0;
+  --color-text-muted: #8FA2C4;
+  --color-text-on-amber: #131926;
+  --color-text-on-cyan: #0B1524;
+  --color-text-on-mint: #0B1E1A;
+  --color-text-on-coral: #1E0D0B;
+  --color-text-on-lavender: #1A112E;
+
+  /* Unified Interest Branches */
+  --color-branch-rocketry: #38D9F5;
+  --color-branch-physics: #2EE6A6;
+  --color-branch-planets: #FF8266;
+  --color-branch-deep: #FFB84D;
+  --color-branch-lavender: #A78BFA;
+
+  /* Semantic tones */
+  --color-sem-success: #2EE6A6;
+  --color-sem-info: #5BC8FF;
+  --color-sem-heat: #FF6B57;
+  --color-sem-cold: #6EE2FF;
+  --color-sem-cta: #F5A623;
+  --color-sem-dad: #FFD166;
+  --color-sem-warm-note: #FFA94D;
+
+  /* Cyrillic-first font pairing */
+  --font-display: "Rubik", system-ui, -apple-system, sans-serif;
+  --font-body: "Nunito", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    font-family: var(--font-body);
+    color: var(--color-text-primary);
+    background:
+      radial-gradient(ellipse 65% 55% at 72% 28%, rgba(76, 42, 90, 0.28), transparent 60%),
+      radial-gradient(ellipse 75% 60% at 22% 72%, rgba(31, 48, 97, 0.42), transparent 65%),
+      radial-gradient(circle at 50% 45%, #161E42 0%, #0B1128 58%, #090E22 100%);
+  }
+
+  /* Prevent iPadOS Safari auto-zoom on input focus and allow text selection only inside inputs */
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+    font-size: 16px;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-layer,
+.game-slider,
+.draggable-part {
+  touch-action: none;
+  -webkit-user-drag: none;
+}
+
+.scroll-region {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Safe HUD padding including Palm-Rest edge buffer for 6-8 year olds */
+.safe-hud {
+  padding-top: max(20px, env(safe-area-inset-top));
+  padding-right: max(24px, env(safe-area-inset-right));
+  padding-bottom: max(28px, calc(env(safe-area-inset-bottom) + 12px));
+  padding-left: max(24px, env(safe-area-inset-left));
+}
+
+/* Glass cockpit surface (keep <= 2-3 simultaneously active on iPad Safari) */
+.cockpit-glass {
+  background: rgba(20, 30, 54, 0.8);
+  border: 1px solid rgba(184, 198, 224, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 24px rgba(5, 9, 24, 0.45);
+  backdrop-filter: blur(10px) saturate(125%);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+}
+
+.cockpit-elevated {
+  background: rgba(27, 40, 71, 0.92);
+  border: 1px solid rgba(184, 214, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 12px 32px rgba(5, 9, 24, 0.56);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+}
+
+/* Solid translucent panel without own backdrop-filter for nested items */
+.cockpit-tile {
+  background: rgba(27, 40, 71, 0.82);
+  border: 1px solid rgba(184, 198, 224, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@keyframes gentle-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.animate-gentle-pulse {
+  animation: gentle-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes breathe-4s {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+.animate-breathe-4s {
+  animation: breathe-4s 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-pulse,
+  .animate-breathe-4s {
+    animation: none;
+  }
+}

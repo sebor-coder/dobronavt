@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.DS_Store
+Thumbs.db
+public/icons/icon-1024-raw.png
+.env
+.env.*
+!.env.example
+coverage/
