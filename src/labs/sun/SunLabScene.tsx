@@ -3,11 +3,8 @@ import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { SUN_SPEC } from '@/data/celestial/sun';
 import { AtmosphereGlow } from '@/engine/AtmosphereGlow';
-import { CutawaySphere } from '@/engine/CutawaySphere';
 import { getPlanetTextures } from '@/engine/textures/textureLoader';
-import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabSceneProps } from '@/types';
 import {
   getSunZoneState,
@@ -24,7 +21,6 @@ const SCRATCH_POS = new THREE.Vector3();
 const SCRATCH_QUAT = new THREE.Quaternion();
 const SCRATCH_SCALE = new THREE.Vector3();
 const SCRATCH_COLOR = new THREE.Color();
-const WEDGE_OPEN_DIR = new THREE.Vector3(-Math.SQRT1_2, 0, Math.SQRT1_2);
 
 const SCALE_SUN_RADIUS = 2.12;
 const LINE_EARTH_COUNT = 109;
@@ -34,7 +30,7 @@ const MAX_INSTANCES = VOLUME_EARTH_COUNT;
 const ZONE_SUN_X = -3.65;
 const ZONE_TRACK_LEFT_X = -1.65;
 const ZONE_TRACK_RIGHT_X = 3.85;
-const ZONE_EARTH_RADIUS = 0.54;
+const ZONE_EARTH_RADIUS = 0.56;
 const RAY_PARTICLE_COUNT = 54;
 const STEAM_PARTICLE_COUNT = 56;
 
@@ -60,9 +56,6 @@ function createRng(seed: number): () => number {
   };
 }
 
-/**
- * Soft glowing radial particle sprite generated once as CanvasTexture.
- */
 function createSoftDotTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
@@ -81,16 +74,21 @@ function createSoftDotTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps) {
+/**
+ * Lean Sun Mini-Lab 3D Scene (v0.3.0):
+ * - 'zone': Warm Sun + bright green target band + draggable model Earth
+ * - 'scale': Translucent golden Sun + bright blue Earth spheres (1 draw call InstancedMesh)
+ * (The interactive 3D cutaway now lives cleanly in ObjectInspectScene — zero duplication!)
+ */
+export function SunLabScene({ labState }: MiniLabSceneProps) {
   const { camera } = useThree();
   const state = readSunLabState(labState);
-  const { mode, selectedLayerId, photonPulseNonce, scaleMode, scaleNonce, orbitAu } = state;
+  const { mode, scaleMode, scaleNonce, orbitAu } = state;
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  // Textures (shared via LRU cache — do NOT dispose here)
   const sunTex = useMemo(() => getPlanetTextures('sun'), []);
   const earthTex = useMemo(() => getPlanetTextures('earth'), []);
   const dotTex = useMemo(() => createSoftDotTexture(), []);
@@ -101,85 +99,26 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
     };
   }, [dotTex]);
 
-  // Camera framing smoothly reset when switching lab modes
   useEffect(() => {
-    if (mode === 'cutaway') {
-      camera.position.set(0.35, 1.35, 5.75);
-      camera.lookAt(0.42, 0.05, 0);
+    if (mode === 'scale') {
+      camera.position.set(0, 0.55, 7.1);
+      camera.lookAt(0, 0.0, 0);
       if (controlsRef.current) {
-        controlsRef.current.target.set(0.42, 0.05, 0);
-        controlsRef.current.update();
-      }
-    } else if (mode === 'scale') {
-      camera.position.set(0, 0.65, 6.4);
-      camera.lookAt(0, 0, 0);
-      if (controlsRef.current) {
-        controlsRef.current.target.set(0, 0, 0);
+        controlsRef.current.target.set(0, 0.0, 0);
         controlsRef.current.update();
       }
     } else {
-      camera.position.set(0.25, 0.85, 8.6);
-      camera.lookAt(0.1, -0.1, 0);
+      camera.position.set(0.25, 0.78, 8.95);
+      camera.lookAt(0.1, 0.08, 0);
       if (controlsRef.current) {
-        controlsRef.current.target.set(0.1, -0.1, 0);
+        controlsRef.current.target.set(0.1, 0.08, 0);
         controlsRef.current.update();
       }
     }
   }, [mode, camera]);
 
   // -------------------------------------------------------------------------
-  // MODE 1: Cutaway + Launchable Photon Burst
-  // -------------------------------------------------------------------------
-  const photonBurstGroupRef = useRef<THREE.Group | null>(null);
-  const photonBeadRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const photonHaloRef = useRef<THREE.Mesh | null>(null);
-  const photonLaunchRef = useRef({ active: false, progress: 0, lastNonce: photonPulseNonce });
-
-  if (photonPulseNonce !== photonLaunchRef.current.lastNonce) {
-    photonLaunchRef.current.lastNonce = photonPulseNonce;
-    photonLaunchRef.current.active = true;
-    photonLaunchRef.current.progress = 0;
-  }
-
-  const photonGeos = useMemo(() => {
-    const core = new THREE.SphereGeometry(0.11, 14, 10);
-    const halo = new THREE.SphereGeometry(0.22, 12, 10);
-    const trail = new THREE.SphereGeometry(0.055, 10, 8);
-    return { core, halo, trail };
-  }, []);
-
-  const photonMats = useMemo(() => {
-    const core = new THREE.MeshBasicMaterial({ color: '#FFFDF0' });
-    const halo = new THREE.MeshBasicMaterial({
-      color: '#FFD966',
-      transparent: true,
-      opacity: 0.45,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const trail = new THREE.MeshBasicMaterial({
-      color: '#FFE082',
-      transparent: true,
-      opacity: 0.65,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    return { core, halo, trail };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      photonGeos.core.dispose();
-      photonGeos.halo.dispose();
-      photonGeos.trail.dispose();
-      photonMats.core.dispose();
-      photonMats.halo.dispose();
-      photonMats.trail.dispose();
-    };
-  }, [photonGeos, photonMats]);
-
-  // -------------------------------------------------------------------------
-  // MODE 2: Scale Comparison (STRICTLY 1 Draw Call InstancedMesh!)
+  // MODE: Scale Comparison (STRICTLY 1 Draw Call InstancedMesh!)
   // -------------------------------------------------------------------------
   const instancedRef = useRef<THREE.InstancedMesh | null>(null);
   const scaleGroupRef = useRef<THREE.Group | null>(null);
@@ -201,34 +140,33 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
     const sunShellMat = new THREE.MeshStandardMaterial({
       color: '#FFB534',
       emissive: '#FF8E2B',
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.48,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.17,
       roughness: 0.35,
       metalness: 0,
       depthWrite: false,
       side: THREE.FrontSide,
     });
 
-    const equatorGeo = new THREE.RingGeometry(SCALE_SUN_RADIUS - 0.015, SCALE_SUN_RADIUS + 0.015, 64);
+    const equatorGeo = new THREE.RingGeometry(SCALE_SUN_RADIUS - 0.018, SCALE_SUN_RADIUS + 0.018, 64);
     const equatorMat = new THREE.MeshBasicMaterial({
       color: '#FFD166',
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.42,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
 
     const earthGeo = new THREE.SphereGeometry(1, 12, 8);
     const earthMat = new THREE.MeshStandardMaterial({
-      color: '#4AA8FF',
-      emissive: '#1D5FD1',
-      emissiveIntensity: 0.6,
-      roughness: 0.42,
+      color: '#3BB8FF',
+      emissive: '#1E78FF',
+      emissiveIntensity: 0.78,
+      roughness: 0.35,
       metalness: 0.08,
     });
 
-    // Precompute deterministic 3D volume fill coordinates inside the Sun sphere
     const rng = createRng(1300000);
     const volumeCoords: { x: number; y: number; z: number; scale: number; phase: number }[] = [];
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -237,23 +175,21 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       const yDir = 1 - 2 * t;
       const radXY = Math.sqrt(Math.max(0, 1 - yDir * yDir));
       const theta = goldenAngle * i;
-      // Stratified radius distribution so interior looks richly filled
       const rNorm = 0.22 + 0.72 * Math.cbrt(rng());
       const r = rNorm * (SCALE_SUN_RADIUS - 0.14);
       volumeCoords.push({
         x: Math.cos(theta) * radXY * r,
         y: yDir * r,
         z: Math.sin(theta) * radXY * r,
-        scale: 0.072 + rng() * 0.022,
+        scale: 0.075 + rng() * 0.024,
         phase: t * 0.85,
       });
     }
 
-    // Precompute line coordinates across the Sun's horizontal diameter
     const lineCoords: { x: number; y: number; z: number; scale: number; phase: number }[] = [];
     const span = SCALE_SUN_RADIUS * 1.94;
     const step = span / (LINE_EARTH_COUNT - 1);
-    const beadR = Math.max(0.021, step * 0.48);
+    const beadR = Math.max(0.028, step * 0.56);
     for (let i = 0; i < LINE_EARTH_COUNT; i++) {
       lineCoords.push({
         x: -span * 0.5 + i * step,
@@ -279,7 +215,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
   }, [scaleResources]);
 
   // -------------------------------------------------------------------------
-  // MODE 3: Habitable Zone Hologram Simulator (PhET rays + steam + frost)
+  // MODE: Habitable Zone model
   // -------------------------------------------------------------------------
   const zoneEarthGroupRef = useRef<THREE.Group | null>(null);
   const zoneEarthMeshRef = useRef<THREE.Mesh | null>(null);
@@ -312,7 +248,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       roughness: 0.62,
       metalness: 0.05,
       emissive: '#103566',
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.28,
     });
 
     const wireSphere = new THREE.SphereGeometry(ZONE_EARTH_RADIUS * 1.13, 14, 10);
@@ -321,14 +257,14 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
     const wireMat = new THREE.LineBasicMaterial({
       color: '#38D9F5',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.34,
     });
 
     const baseRingGeo = new THREE.RingGeometry(ZONE_EARTH_RADIUS * 0.92, ZONE_EARTH_RADIUS * 1.24, 40);
     const baseRingMat = new THREE.MeshBasicMaterial({
       color: '#38D9F5',
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.42,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -341,36 +277,36 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       depthWrite: false,
     });
 
-    // Track rail
     const trackLen = ZONE_TRACK_RIGHT_X - ZONE_TRACK_LEFT_X + 0.5;
-    const trackGeo = new THREE.BoxGeometry(trackLen, 0.04, 0.1);
+    const trackGeo = new THREE.BoxGeometry(trackLen, 0.045, 0.1);
     const trackMat = new THREE.MeshBasicMaterial({
       color: '#93B4E6',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.42,
     });
 
-    // Green Habitable Zone band
+    // Bright unmistakable green target zone
     const bandLeft = auToWorldX(SUN_HABITABLE_MIN_AU);
     const bandRight = auToWorldX(SUN_HABITABLE_MAX_AU);
     const bandWidth = bandRight - bandLeft;
-    const bandGeo = new THREE.PlaneGeometry(bandWidth, 2.35);
+    const bandGeo = new THREE.PlaneGeometry(bandWidth, 2.55);
     const bandMat = new THREE.MeshBasicMaterial({
       color: '#2EE6A6',
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.22,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
 
-    const markerGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.32, 8);
-    const markerMat = new THREE.MeshBasicMaterial({
-      color: '#D8E6FF',
+    const bandEdgeGeo = new THREE.PlaneGeometry(0.045, 2.55);
+    const bandEdgeMat = new THREE.MeshBasicMaterial({
+      color: '#6CFFCB',
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
 
-    // PhET golden energy rays (Points)
     const rayRng = createRng(7771);
     const rayPositions = new Float32Array(RAY_PARTICLE_COUNT * 3);
     const rayPhases = new Float32Array(RAY_PARTICLE_COUNT);
@@ -396,7 +332,6 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       depthWrite: false,
     });
 
-    // Gentle peach-white steam puffs when too hot (Points)
     const steamRng = createRng(9901);
     const steamPositions = new Float32Array(STEAM_PARTICLE_COUNT * 3);
     const steamPhases = new Float32Array(STEAM_PARTICLE_COUNT);
@@ -406,9 +341,6 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       steamPhases[i] = steamRng();
       steamAngles[i] = steamRng() * Math.PI * 2;
       steamRadii[i] = 0.2 + steamRng() * 0.45;
-      steamPositions[i * 3] = 0;
-      steamPositions[i * 3 + 1] = 0;
-      steamPositions[i * 3 + 2] = 0;
     }
     const steamGeo = new THREE.BufferGeometry();
     steamGeo.setAttribute('position', new THREE.BufferAttribute(steamPositions, 3));
@@ -436,9 +368,11 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       trackMat,
       bandGeo,
       bandMat,
+      bandEdgeGeo,
+      bandEdgeMat,
+      bandLeft,
+      bandRight,
       bandCenterX: (bandLeft + bandRight) * 0.5,
-      markerGeo,
-      markerMat,
       rayGeo,
       rayMat,
       rayPhases,
@@ -475,8 +409,8 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       zoneResources.trackMat.dispose();
       zoneResources.bandGeo.dispose();
       zoneResources.bandMat.dispose();
-      zoneResources.markerGeo.dispose();
-      zoneResources.markerMat.dispose();
+      zoneResources.bandEdgeGeo.dispose();
+      zoneResources.bandEdgeMat.dispose();
       zoneResources.rayGeo.dispose();
       zoneResources.rayMat.dispose();
       zoneResources.steamGeo.dispose();
@@ -484,70 +418,12 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
     };
   }, [zoneResources]);
 
-  const handleSelectCutawayLayer = (layerId: string) => {
-    api.playSfx('layer_ping');
-    const prev = stateRef.current.inspectedLayers;
-    const inspectedLayers = prev.includes(layerId) ? prev : [...prev, layerId];
-
-    patchLabState({ selectedLayerId: layerId, inspectedLayers });
-    useAppStore.getState().selectLayer(layerId, 'sun');
-
-    if (layerId === 'solar_core') {
-      api.awardStamp('sun_b1');
-      api.unlockFactCard('sun_f1');
-      useAppStore.getState().recordWhatIf('sun', 'core_temp');
-      api.trackRadar({ type: 'lab_experiment_run', secondaryBranch: 'physics', dedupeKey: 'sun_core_tap' });
-      api.sayOrbi(
-        'В ядре около 15 миллионов градусов! Нажми «ПУСК ФОТОНА», чтобы проводить частицу света наружу.',
-        'amazed'
-      );
-    }
-  };
-
-  // Single master animation loop — ZERO setState, ZERO allocations, delta clamped <= 0.05
   useFrame((rootState, delta) => {
     const dt = Math.min(delta, 0.05);
     const tClock = rootState.clock.elapsedTime;
     const cur = stateRef.current;
 
-    // MODE 1: Launched Photon + trailing beads moving from core through radiative zigzag to corona
-    if (cur.mode === 'cutaway' && photonBurstGroupRef.current) {
-      const pState = photonLaunchRef.current;
-      if (pState.active) {
-        pState.progress += dt * 0.42;
-        if (pState.progress >= 1.15) {
-          pState.active = false;
-          pState.progress = 0;
-        }
-      }
-      const baseP = pState.active ? Math.min(1, pState.progress) : (tClock * 0.16) % 1;
-      const beadCount = photonBeadRefs.current.length;
-      for (let i = 0; i < beadCount; i++) {
-        const mesh = photonBeadRefs.current[i];
-        if (!mesh) continue;
-        const lag = i * 0.055;
-        const u = Math.max(0, baseP - lag);
-        const r = 1.85 * (0.1 + u * (pState.active ? 1.25 : 0.96));
-        const zigAmp = (1 - Math.min(1, u * 1.15)) * (pState.active ? 0.11 : 0.075);
-        const zig = Math.sin(u * Math.PI * 11) * zigAmp;
-        const yOff = (u - 0.12) * 0.34 + Math.cos(u * Math.PI * 7) * zigAmp * 0.65;
-        // Align with CutawaySphere open wedge rotated by +π/4 around Y
-        SCRATCH_POS.copy(WEDGE_OPEN_DIR).multiplyScalar(r);
-        const wx = SCRATCH_POS.x * Math.SQRT1_2 + SCRATCH_POS.z * Math.SQRT1_2;
-        const wz = -SCRATCH_POS.x * Math.SQRT1_2 + SCRATCH_POS.z * Math.SQRT1_2;
-        mesh.position.set(wx + zig, yOff, wz + zig * 0.55);
-        const sc = pState.active ? 1.25 - i * 0.14 : 0.85 - i * 0.1;
-        mesh.scale.setScalar(Math.max(0.25, sc));
-        mesh.visible = u > 0.005;
-      }
-      if (photonHaloRef.current && photonBeadRefs.current[0]) {
-        photonHaloRef.current.position.copy(photonBeadRefs.current[0].position);
-        const pulse = (pState.active ? 1.45 : 0.9) + Math.sin(tClock * 9) * 0.18;
-        photonHaloRef.current.scale.setScalar(pulse);
-      }
-    }
-
-    // MODE 2: Single draw-call InstancedMesh Earth beads
+    // MODE: Scale Comparison (1 draw-call InstancedMesh)
     if (cur.mode === 'scale' && instancedRef.current) {
       const mesh = instancedRef.current;
       const anim = scaleAnimRef.current;
@@ -562,7 +438,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
 
       const activeCount = cur.scaleMode === 'line' ? LINE_EARTH_COUNT : VOLUME_EARTH_COUNT;
       const coords = cur.scaleMode === 'line' ? scaleResources.lineCoords : scaleResources.volumeCoords;
-      const duration = cur.scaleMode === 'line' ? 1.1 : 1.45;
+      const duration = cur.scaleMode === 'line' ? 0.55 : 1.0;
       const progress = Math.min(1, anim.timer / duration);
 
       if (!anim.settled) {
@@ -576,7 +452,6 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
           }
           const c = coords[i];
           const localT = THREE.MathUtils.clamp((progress - c.phase * 0.72) / 0.28, 0, 1);
-          // Gentle elastic pop-in (calm, non-jittery)
           const pop =
             localT === 0
               ? 0
@@ -596,7 +471,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
       }
     }
 
-    // MODE 3: Habitable Zone hologram simulator
+    // MODE: Habitable Zone simulator
     if (cur.mode === 'zone') {
       const targetX = auToWorldX(cur.orbitAu);
       const lerpAlpha = 1 - Math.exp(-8.5 * dt);
@@ -614,7 +489,6 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
         zoneHoloWireRef.current.rotation.y -= dt * 0.14;
       }
 
-      // Smooth hologram tint transitions (calm, non-blinding)
       const targetTint =
         zState === 'hot' ? COLOR_HOT_TINT : zState === 'cold' ? COLOR_COLD_TINT : COLOR_LIFE_TINT;
       const targetEarthCol =
@@ -622,7 +496,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
 
       if (zoneHoloWireMatRef.current) {
         zoneHoloWireMatRef.current.color.lerp(targetTint, lerpAlpha);
-        zoneHoloWireMatRef.current.opacity = 0.36 + Math.sin(tClock * 2.2) * 0.06;
+        zoneHoloWireMatRef.current.opacity = 0.28 + Math.sin(tClock * 2.2) * 0.05;
       }
       if (zoneEarthMatRef.current) {
         zoneEarthMatRef.current.color.lerp(targetEarthCol, lerpAlpha);
@@ -630,18 +504,17 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
         zoneEarthMatRef.current.emissive.lerp(SCRATCH_COLOR, lerpAlpha);
       }
       if (zoneFrostMatRef.current) {
-        const wantFrost = zState === 'cold' ? 0.32 : 0;
+        const wantFrost = zState === 'cold' ? 0.34 : 0;
         zoneFrostMatRef.current.opacity += (wantFrost - zoneFrostMatRef.current.opacity) * lerpAlpha;
       }
       if (zoneFrostRef.current) {
         zoneFrostRef.current.visible = (zoneFrostMatRef.current?.opacity ?? 0) > 0.01;
       }
       if (zoneBandMatRef.current) {
-        const wantBand = zState === 'life' ? 0.26 : 0.11;
+        const wantBand = zState === 'life' ? 0.36 : 0.22;
         zoneBandMatRef.current.opacity += (wantBand - zoneBandMatRef.current.opacity) * lerpAlpha;
       }
 
-      // PhET golden rays streaming from Sun edge toward Earth hologram
       if (zoneRaysRef.current && zoneRaysMatRef.current) {
         const attr = zoneResources.rayGeo.getAttribute('position') as THREE.BufferAttribute;
         const arr = attr.array as Float32Array;
@@ -665,9 +538,8 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
         zoneRaysMatRef.current.size = 0.27 - normDist * 0.1;
       }
 
-      // Soft rising peach-white steam puffs when too hot
       if (zoneSteamRef.current && zoneSteamMatRef.current) {
-        const wantSteam = zState === 'hot' ? 0.62 : 0;
+        const wantSteam = zState === 'hot' ? 0.64 : 0;
         zoneSteamMatRef.current.opacity += (wantSteam - zoneSteamMatRef.current.opacity) * lerpAlpha;
         zoneSteamRef.current.visible = zoneSteamMatRef.current.opacity > 0.015;
         if (zoneSteamRef.current.visible) {
@@ -688,49 +560,13 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
     }
   });
 
-  const planetMarkers = [
-    { au: 0.39, color: '#C9B3A3' }, // Меркурий
-    { au: 0.72, color: '#F5C487' }, // Венера
-    { au: 1.0, color: '#2EE6A6' },  // Земля
-    { au: 1.52, color: '#E07A57' }, // Марс
-  ];
-
   return (
     <group name="sun-lab-scene">
       <ambientLight intensity={0.62} color="#B8CCF5" />
       <directionalLight position={[5.5, 4.2, 6.2]} intensity={1.35} color="#FFF3DC" />
       <directionalLight position={[-5, -2.5, -4]} intensity={0.42} color="#4A72D4" />
 
-      {/* MODE 1: 3D Cutaway */}
-      <group visible={mode === 'cutaway'} position={[-0.55, 0.02, 0]}>
-        <CutawaySphere
-          radius={1.85}
-          layers={SUN_SPEC.cutawayLayers}
-          outerMap={sunTex.map}
-          isStar
-          isOpen={mode === 'cutaway'}
-          selectedLayerId={selectedLayerId}
-          onSelectLayer={handleSelectCutawayLayer}
-          showPhoton={false}
-          paused={mode !== 'cutaway'}
-        />
-
-        <group ref={photonBurstGroupRef}>
-          {[0, 1, 2, 3, 4].map((idx) => (
-            <mesh
-              key={idx}
-              ref={(el) => {
-                photonBeadRefs.current[idx] = el;
-              }}
-              geometry={idx === 0 ? photonGeos.core : photonGeos.trail}
-              material={idx === 0 ? photonMats.core : photonMats.trail}
-            />
-          ))}
-          <mesh ref={photonHaloRef} geometry={photonGeos.halo} material={photonMats.halo} />
-        </group>
-      </group>
-
-      {/* MODE 2: InstancedMesh Scale Comparison (strictly 1 draw call for Earths!) */}
+      {/* MODE: InstancedMesh Scale Comparison (strictly 1 draw call for Earths!) */}
       <group visible={mode === 'scale'} ref={scaleGroupRef} position={[0, -0.05, 0]}>
         <mesh geometry={scaleResources.sunShellGeo} material={scaleResources.sunShellMat} />
         <mesh geometry={scaleResources.equatorGeo} material={scaleResources.equatorMat} />
@@ -751,9 +587,8 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
         />
       </group>
 
-      {/* MODE 3: Habitable Zone Hologram Simulator */}
-      <group visible={mode === 'zone'} position={[0, 0.25, 0]}>
-        {/* Left warm glowing Sun (calm, non-blinding) */}
+      {/* MODE: Habitable Zone model */}
+      <group visible={mode === 'zone'} position={[0, 0.45, 0]}>
         <group position={[ZONE_SUN_X, 0, 0]}>
           <mesh geometry={zoneResources.sunGeo} material={zoneResources.sunMat} />
           <AtmosphereGlow
@@ -778,7 +613,7 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
           />
         </group>
 
-        {/* Orbital track rail & glowing green Habitable Zone band */}
+        {/* Orbital track rail & unmistakably bright green target zone */}
         <mesh
           geometry={zoneResources.trackGeo}
           material={zoneResources.trackMat}
@@ -789,21 +624,20 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
           material={zoneResources.bandMat}
           position={[zoneResources.bandCenterX, 0, -0.55]}
         />
+        <mesh
+          geometry={zoneResources.bandEdgeGeo}
+          material={zoneResources.bandEdgeMat}
+          position={[zoneResources.bandLeft, 0, -0.52]}
+        />
+        <mesh
+          geometry={zoneResources.bandEdgeGeo}
+          material={zoneResources.bandEdgeMat}
+          position={[zoneResources.bandRight, 0, -0.52]}
+        />
 
-        {/* Static track reference ticks for Mercury, Venus, Earth, Mars */}
-        {planetMarkers.map((pm) => (
-          <mesh
-            key={pm.au}
-            geometry={zoneResources.markerGeo}
-            material={zoneResources.markerMat}
-            position={[auToWorldX(pm.au), -0.82, -0.2]}
-          />
-        ))}
-
-        {/* PhET golden energy rays */}
         <points ref={zoneRaysRef} geometry={zoneResources.rayGeo} material={zoneResources.rayMat} />
 
-        {/* Holographic Earth copy inside cyan wireframe cage */}
+        {/* Model Earth on the track */}
         <group ref={zoneEarthGroupRef} position={[auToWorldX(orbitAu), 0, 0]}>
           <mesh ref={zoneEarthMeshRef} geometry={zoneResources.earthGeo} material={zoneResources.earthMat} />
           <lineSegments ref={zoneHoloWireRef} geometry={zoneResources.wireGeo} material={zoneResources.wireMat} />
@@ -821,7 +655,6 @@ export function SunLabScene({ api, labState, patchLabState }: MiniLabSceneProps)
           />
         </group>
 
-        {/* Gentle rising steam particles when hologram is too hot */}
         <points
           ref={zoneSteamRef}
           geometry={zoneResources.steamGeo}

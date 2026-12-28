@@ -1,4 +1,4 @@
-export type SunLabMode = 'cutaway' | 'scale' | 'zone';
+export type SunLabMode = 'zone' | 'scale';
 
 export type SunScaleSubMode = 'line' | 'volume';
 
@@ -17,12 +17,12 @@ export interface SunLabState {
 }
 
 export const SUN_LAB_INITIAL_STATE: SunLabState = {
-  mode: 'cutaway',
+  mode: 'zone',
   selectedLayerId: 'solar_core',
   photonPulseNonce: 0,
   scaleMode: 'line',
   scaleNonce: 0,
-  orbitAu: 1.38,
+  orbitAu: 1.48,
   inspectedLayers: [],
   visitedScaleModes: [],
   visitedZones: [],
@@ -41,8 +41,7 @@ export function getSunZoneState(orbitAu: number): SunZoneState {
 
 export function readSunLabState(raw: Record<string, unknown>): SunLabState {
   const modeRaw = raw.mode;
-  const mode: SunLabMode =
-    modeRaw === 'scale' || modeRaw === 'zone' || modeRaw === 'cutaway' ? modeRaw : 'cutaway';
+  const mode: SunLabMode = modeRaw === 'scale' ? 'scale' : 'zone';
 
   const scaleRaw = raw.scaleMode;
   const scaleMode: SunScaleSubMode = scaleRaw === 'volume' ? 'volume' : 'line';
@@ -90,44 +89,3 @@ export function readSunLabState(raw: Record<string, unknown>): SunLabState {
     visitedZones,
   };
 }
-
-export interface SunThermometerLayerInfo {
-  id: string;
-  tempValueLabel: string;
-  /** 0..1 visual heat fill on a gentle perceptual scale */
-  heatRatio: number;
-  barGradient: string;
-}
-
-export const SUN_LAYER_THERMOMETER: Record<string, SunThermometerLayerInfo> = {
-  corona: {
-    id: 'corona',
-    tempValueLabel: '≈ 1 000 000 °C',
-    heatRatio: 0.62,
-    barGradient: 'linear-gradient(90deg, #FF7D24 0%, #FFB534 100%)',
-  },
-  photosphere: {
-    id: 'photosphere',
-    tempValueLabel: '≈ 5 500 °C',
-    heatRatio: 0.28,
-    barGradient: 'linear-gradient(90deg, #FF9E30 0%, #FFD257 100%)',
-  },
-  convective_zone: {
-    id: 'convective_zone',
-    tempValueLabel: '≈ 2 000 000 °C',
-    heatRatio: 0.72,
-    barGradient: 'linear-gradient(90deg, #FF6B35 0%, #FFB534 100%)',
-  },
-  radiative_zone: {
-    id: 'radiative_zone',
-    tempValueLabel: '≈ 7 000 000 °C',
-    heatRatio: 0.86,
-    barGradient: 'linear-gradient(90deg, #FF8E2B 0%, #FFE484 100%)',
-  },
-  solar_core: {
-    id: 'solar_core',
-    tempValueLabel: '≈ 15 000 000 °C',
-    heatRatio: 1.0,
-    barGradient: 'linear-gradient(90deg, #FFB534 0%, #FFFCE0 100%)',
-  },
-};

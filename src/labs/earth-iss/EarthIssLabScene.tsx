@@ -8,10 +8,10 @@ import type { CelestialBodySpec } from '@/types';
 import type { MiniLabSceneProps } from '@/types/lab';
 import { readEarthIssState } from './types';
 
-// Layout tuned so the right glass dock (264-284px) never covers Earth or orbit
-const EARTH_CX = -0.95;
-const EARTH_CY = -0.05;
-const EARTH_RADIUS = 1.46;
+// Layout tuned so the right glass dock never covers Earth/orbit and MissionBanner sits cleanly above
+const EARTH_CX = -0.92;
+const EARTH_CY = -0.38;
+const EARTH_RADIUS = 1.26;
 const ORBIT_RING_RADIUS = EARTH_RADIUS * 1.24;
 
 const MAX_TRAIL_POINTS = 420;
@@ -117,11 +117,11 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
 
   // Pre-allocated lines, geometries & materials (disposed on unmount)
   const resources = useMemo(() => {
-    const orbitRingGeo = new THREE.TorusGeometry(ORBIT_RING_RADIUS, 0.014, 12, 96);
+    const orbitRingGeo = new THREE.TorusGeometry(ORBIT_RING_RADIUS, 0.024, 14, 96);
     const orbitRingMat = new THREE.MeshBasicMaterial({
-      color: '#38D9F5',
+      color: '#2EE6A6',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.72,
     });
 
     // Live trajectory trail line

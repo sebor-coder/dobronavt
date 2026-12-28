@@ -21,7 +21,7 @@ import { applyRadarEvent, createInitialRadarState } from './radarEngine';
 import { safeLocalStorage } from './safeStorage';
 
 export const CURRENT_STORE_VERSION = 1;
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -240,7 +240,7 @@ export const useAppStore = create<AppStoreState>()(
           orbiBubble: {
             id: makeId('orb'),
             text: formatCaptainText(
-              'Связь в порядке, Капитан {captainName}! Рядом открыты четыре мира — выбирай любой.',
+              'Погнали, Капитан {captainName}! Нажми на любую из 4 планет, чтобы выполнить задание.',
               clean,
               s.profile.droidName
             ),

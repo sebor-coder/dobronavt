@@ -5,7 +5,8 @@ import { audioEngine } from '@/audio/AudioEngine';
 import { CELESTIAL_BODIES } from '@/data/celestial';
 import { mapLabelDomRefs, mapLabelHoveredId } from '@/engine/mapLabelProjection';
 import { resetSolarMapCamera } from '@/engine/SolarMapScene';
-import { useAppStore } from '@/store/useAppStore';
+import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
+import { MissionBanner } from '@/ui/components';
 import { OrbiWidget } from '@/ui/orbi';
 import { TopBar } from './TopBar';
 
@@ -20,6 +21,9 @@ export function MapHud() {
     () => CELESTIAL_BODIES.filter((b) => b.mapZone === 'solar_system'),
     []
   );
+
+  const coreCount = getCoreStampCount(logbook);
+  const allDone = coreCount >= 4;
 
   const totalStamps = Object.values(logbook).reduce(
     (sum, entry) => sum + entry.earnedStampIds.length,
@@ -95,8 +99,18 @@ export function MapHud() {
       </div>
 
       <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
-        {/* Top Bar: Captain badge + compact ★ progress chip + Sound & 3s Dad Gear */}
-        <TopBar mode="map" showHyperjump showGear />
+        {/* Top Bar + crystal-clear 1-line mission goal */}
+        <div className="flex flex-col gap-2">
+          <TopBar mode="map" showHyperjump showGear />
+          <MissionBanner
+            done={allDone}
+            text={
+              allDone
+                ? 'Все 4 миссии выполнены! Нажми «Гиперпрыжок» сверху!'
+                : `Задание: Выполни опыты во всех 4 мирах (${coreCount}/4) — нажми на любую планету!`
+            }
+          />
+        </div>
 
         {/* Center-bottom soft disappearing gesture chip (hides once map is rotated) */}
         <div className="pointer-events-none fixed inset-x-0 bottom-[132px] z-20 flex justify-center px-6">

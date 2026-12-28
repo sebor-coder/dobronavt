@@ -37,12 +37,8 @@ EDGE_PITCH = "+10Hz"
 
 EXTRA_LINES: dict[str, str] = {
     "map_rotate_hint": "Крути космос пальцем во все стороны и нажми на любую планету!",
-    "cutaway_hint": "Нажимай на слои, чтобы заглянуть до самого ядра!",
-    "earth_hook": "Капитан, сначала проверяем ракету без экипажа — на дроне Проба один. Проверим, хватит ли скорости добраться до МКС?",
-    "moon_hook": "Капитан, проверим на нашей учебной модели Луны: правда ли здесь каждый прыжок превращается в суперпрыжок, а даже косой камень оставляет круглый кратер?",
-    "sun_hook": "Капитан, держим безопасную дистанцию! Заглянем в ядро звезды или подвинем безопасную голограмму Земли, чтобы найти уютную Зону Жизни?",
-    "mars_hook": "Капитан, поехали в кратер Езеро! Поможем нашему марсоходу объезжать валуны, проверять камни и искать следы древней воды.",
-    "inspect_hint": "Переключи на вкладку опыта, чтобы поэкспериментировать, или нажми Разрезать, чтобы заглянуть внутрь!",
+    "cutaway_hint": "Смотри, что внутри! Нажимай на слои справа — каждый подсветится!",
+    "inspect_hint": "Нажми «Разрезать» справа, чтобы заглянуть внутрь, или кнопку опыта внизу!",
 }
 
 
@@ -86,6 +82,28 @@ def parse_celestial_cards() -> dict[str, str]:
         if path.name == "index.ts":
             continue
         src = path.read_text(encoding="utf-8")
+        # Body ID for matching orbiHook key (earth-iss -> earth_hook)
+        body_m = re.search(r"id:\s*'([a-z0-9-]+)'", src)
+        if body_m:
+            body_id = body_m.group(1)
+            hook_key = f"{body_id.replace('-iss', '')}_hook"
+            hook_m = re.search(r"orbiHook:\s*'((?:\\'|[^'])+)'", src, re.DOTALL)
+            if hook_m:
+                out[hook_key] = clean_text_for_tts(hook_m.group(1).replace("\\'", "'"))
+
+        # Cutaway layer descriptions (layer_<layer.id>)
+        for m in re.finditer(
+            r"id:\s*'([a-z0-9_]+)'\s*,\s*name:\s*'([^']+)'\s*,\s*outerRatio:[^}]*?summary:\s*'((?:\\'|[^'])+)'",
+            src,
+            re.DOTALL,
+        ):
+            layer_id, layer_name, layer_summary = (
+                m.group(1),
+                m.group(2).replace("\\'", "'"),
+                m.group(3).replace("\\'", "'"),
+            )
+            out[f"layer_{layer_id}"] = clean_text_for_tts(f"{layer_name}. {layer_summary}")
+
         for m in re.finditer(
             r"id:\s*'([a-z0-9-]+_f\d+)'\s*,\s*title:\s*'([^']+)'\s*,\s*text:\s*'((?:\\'|[^'])+)'",
             src,

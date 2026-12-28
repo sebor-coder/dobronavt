@@ -75,9 +75,9 @@ export const DEFAULT_MOON_STATE: MoonLabState = {
 };
 
 export const CRATER_SIZE_LABELS: Record<CraterSizeTier, string> = {
-  1: 'Малая',
-  2: 'Средняя',
-  3: 'Крупная',
+  1: 'Малый',
+  2: 'Средний',
+  3: 'Большой',
 };
 
 export const CRATER_SPEED_LABELS: Record<CraterSpeedTier, string> = {

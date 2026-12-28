@@ -13,7 +13,7 @@ import { MARS_SPEC } from '@/data/celestial/mars';
 import { getOrbiLine } from '@/data/orbiScripts';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types';
-import { CockpitButton, GlassPanel } from '@/ui/components';
+import { CockpitButton, GlassPanel, MissionBanner } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
 import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
@@ -53,8 +53,17 @@ export function MarsLabHud({
   });
 
   const actionNonceRef = useRef(state.pendingAction?.nonce ?? 0);
+  const arrivedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Speak clear 7yo mission line immediately on entering Mars rover lab
+  useEffect(() => {
+    if (arrivedRef.current) return;
+    arrivedRef.current = true;
+    const line = getOrbiLine('mars_arrive');
+    api.sayOrbi(line.text, line.mood, line.id);
+  }, [api]);
 
   // Poll non-reactive telemetry gently so <Canvas> stays 100% isolated from HUD renders
   useEffect(() => {
@@ -98,10 +107,8 @@ export function MarsLabHud({
           };
           if (wakeUp) {
             patch.sleepAnnouncedOnce = false;
-            api.sayOrbi(
-              'Солнце снова освещает панели! Марсоход проснулся и готов ехать дальше.',
-              'happy'
-            );
+            const wakeLine = getOrbiLine('mars_wake');
+            api.sayOrbi(wakeLine.text, wakeLine.mood, wakeLine.id);
           }
           patchLabState(patch);
         }
@@ -126,10 +133,8 @@ export function MarsLabHud({
       api.sayOrbi(line.text, line.mood, line.id);
     } else {
       patchLabState({ weather: 'clear' });
-      api.sayOrbi(
-        'Пыль оседает — солнечная панель снова мягко заряжает батарею!',
-        'happy'
-      );
+      const line = getOrbiLine('mars_clear');
+      api.sayOrbi(line.text, line.mood, line.id);
     }
   };
 
@@ -160,10 +165,8 @@ export function MarsLabHud({
 
   const dispatchToolAction = (tool: MarsToolKind) => {
     if (state.isSleeping) {
-      api.sayOrbi(
-        'Марсоход в спокойном сберегающем сне. Нажми «Ясно», чтобы зарядить панель!',
-        'thinking'
-      );
+      const line = getOrbiLine('mars_sleep_tap');
+      api.sayOrbi(line.text, line.mood, line.id);
       return;
     }
     const spotId = pickTargetSpot(tool);
@@ -217,9 +220,18 @@ export function MarsLabHud({
           showGear={false}
         />
 
-        {/* Compact Left, Center WorldModeDock & Right Floating Clusters (~82% center crater stays open!) */}
+        <MissionBanner
+          done={state.scannedSpotIds.length >= 3}
+          text={
+            state.scannedSpotIds.length >= 3
+              ? 'Отлично! Ты изучил камни Марса! Поищи ещё или проверь кнопку «Буря»!'
+              : `Нажми на светящийся камень на грунте, а потом жми «ЛАЗЕР» (${state.scannedSpotIds.length}/3)`
+          }
+        />
+
+        {/* Compact Left, Center WorldModeDock & Right Floating Clusters (open crater center!) */}
         <div className="pointer-events-none flex items-start justify-between gap-3">
-          {/* LEFT-TOP: Compact SVG Radar Locator + PhET Atmosphere 1:100 Bar */}
+          {/* LEFT-TOP: Compact SVG Radar Locator (atmosphere widget removed for clean view) */}
           <div className="pointer-events-auto flex flex-col gap-2">
             <GlassPanel variant="glass" padding="sm" className="flex items-center gap-3 rounded-[20px]">
               <div className="relative h-[80px] w-[80px] shrink-0 overflow-hidden rounded-[14px] border border-[#38D9F5]/35 bg-[#0F182D]">
@@ -290,29 +302,10 @@ export function MarsLabHud({
                   {state.scannedSpotIds.length}/5
                 </div>
                 <div className="text-[11px] font-semibold text-[#B8C6E0]">
-                  Нажми на грунт
+                  Нажми на камень
                 </div>
               </div>
             </GlassPanel>
-
-            {/* PhET Atmosphere Comparison Bar */}
-            <div className="cockpit-tile flex flex-col gap-1.5 rounded-[16px] px-3 py-2">
-              <div className="flex items-center justify-between gap-3 text-[11px] font-bold text-[#DCE6F7]">
-                <span>Воздух: Марс ≈ 1:100 Земля</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-[38px] text-[10px] font-bold text-[#7EE4FF]">Земля</span>
-                <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-[#0B1128]">
-                  <div className="h-full w-full rounded-full bg-[#38D9F5]" />
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-[38px] text-[10px] font-bold text-[#FFB899]">Марс</span>
-                <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-[#0B1128]">
-                  <div className="h-full w-[6%] min-w-[4px] rounded-full bg-[#FF8266]" />
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* CENTER-TOP: Unified compact WorldModeDock right in the open gap */}
@@ -357,7 +350,7 @@ export function MarsLabHud({
               <div className="min-w-[116px] flex-1">
                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                   <span style={{ color: batteryColor }}>
-                    {state.isSleeping ? 'Сберегающий сон' : isStorm ? 'Пыль на панели' : 'Зарядка'}
+                    {state.isSleeping ? 'Тихий сон' : isStorm ? 'Пыль на крыльях' : 'Зарядка'}
                   </span>
                   <span className="tabular-nums text-[#F4F7FC]">{batteryRounded}%</span>
                 </div>
@@ -422,7 +415,7 @@ export function MarsLabHud({
             onClick={() => dispatchToolAction('drill')}
             className="min-h-[60px]"
           >
-            БУР / РАДАР
+            РАДАР ВОДЫ
           </CockpitButton>
           <CockpitButton
             variant="secondary"
@@ -432,10 +425,8 @@ export function MarsLabHud({
             icon={<FlaskConical size={20} strokeWidth={2.3} />}
             onClick={() => {
               if (!lastSpot) {
-                api.sayOrbi(
-                  'Сначала проверь любой камень лазером или радаром — и здесь появится его состав!',
-                  'curious'
-                );
+                const line = getOrbiLine('mars_need_scan');
+                api.sayOrbi(line.text, line.mood, line.id);
                 return;
               }
               patchLabState({ showCompositionPanel: !state.showCompositionPanel });

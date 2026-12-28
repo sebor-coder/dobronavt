@@ -16,3 +16,6 @@ export type { TactileToggleProps } from './TactileToggle';
 
 export { BranchIcon } from './BranchIcon';
 export type { BranchIconProps } from './BranchIcon';
+
+export { MissionBanner } from './MissionBanner';
+export type { MissionBannerProps } from './MissionBanner';

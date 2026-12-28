@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import {
   computeCraterImpact,
   computeDropTimes,
-  computeJumpHeights,
 } from '@/engine/sim/craterSim';
 import type { MiniLabSceneProps } from '@/types/lab';
 import { craterMetersToDisplayKm, readMoonState } from './types';
@@ -13,8 +12,8 @@ import { craterMetersToDisplayKm, readMoonState } from './types';
 // Layout shifted left-center so right glass dock (272px) never covers controls/target
 const EARTH_PAD_X = -2.25;
 const MOON_PAD_X = -0.15;
-const PAD_Y = -1.25;
-const DROP_HEIGHT = 2.65;
+const PAD_Y = -1.35;
+const DROP_HEIGHT = 2.08;
 const DROP_SLOWMO = 1.65; // slightly slower so 7-year-olds clearly see simultaneous landing
 
 const CRATER_PATCH_X = -0.88;
@@ -166,8 +165,8 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
 
   useEffect(() => {
     if (state.mode === 'drop') {
-      camera.position.set(0, 0.35, 7.6);
-      camera.lookAt(0, 0.1, 0);
+      camera.position.set(0, 0.42, 8.0);
+      camera.lookAt(0, 0.25, 0);
     } else {
       camera.position.set(-0.3, 4.4, 5.8);
       camera.lookAt(-0.4, -0.75, 0);
@@ -179,7 +178,6 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
   patchRef.current = patchLabState;
 
   const dropTimes = useMemo(() => computeDropTimes(1.8), []);
-  const jumpHeights = useMemo(() => computeJumpHeights(40), []);
 
   // Refs for Mode A (Drop & Jump)
   const earthHammerRef = useRef<THREE.Group | null>(null);
@@ -262,14 +260,69 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       metalness: 0.78,
     });
 
-    // Feather
-    const featherVaneGeo = new THREE.BoxGeometry(0.11, 0.012, 0.34);
-    const featherStemGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.4, 6);
-    const featherMat = new THREE.MeshStandardMaterial({
-      color: '#FFF8EC',
-      emissive: '#FFE8B8',
-      emissiveIntensity: 0.18,
-      roughness: 0.65,
+    // Feather — unmistakable fluffy white plume drawn on a crisp transparent canvas sprite
+    const fCanvas = document.createElement('canvas');
+    fCanvas.width = 160;
+    fCanvas.height = 220;
+    const fCtx = fCanvas.getContext('2d');
+    if (fCtx) {
+      fCtx.save();
+      fCtx.translate(80, 110);
+      fCtx.rotate(-0.18);
+      // Soft cream-white feather body with gentle natural notches
+      const grad = fCtx.createLinearGradient(-45, -80, 45, 70);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.65, '#FFF6E3');
+      grad.addColorStop(1, '#EBD6B4');
+      fCtx.fillStyle = grad;
+      fCtx.beginPath();
+      fCtx.moveTo(0, -88);
+      fCtx.bezierCurveTo(36, -68, 52, -20, 40, 26);
+      // Little airy notch on right side
+      fCtx.lineTo(24, 30);
+      fCtx.lineTo(35, 39);
+      fCtx.bezierCurveTo(26, 56, 12, 66, 2, 70);
+      fCtx.bezierCurveTo(-14, 66, -30, 50, -36, 24);
+      // Little airy notch on left side
+      fCtx.lineTo(-20, 16);
+      fCtx.lineTo(-40, 12);
+      fCtx.bezierCurveTo(-48, -32, -32, -72, 0, -88);
+      fCtx.closePath();
+      fCtx.fill();
+      fCtx.strokeStyle = 'rgba(205, 180, 145, 0.7)';
+      fCtx.lineWidth = 2;
+      fCtx.stroke();
+      // Delicate diagonal barb lines
+      fCtx.strokeStyle = 'rgba(185, 160, 130, 0.45)';
+      fCtx.lineWidth = 1.6;
+      for (let y = -62; y <= 46; y += 16) {
+        const w = 28 - Math.abs(y + 8) * 0.28;
+        fCtx.beginPath();
+        fCtx.moveTo(0, y + 6);
+        fCtx.lineTo(w, y - 6);
+        fCtx.moveTo(0, y + 6);
+        fCtx.lineTo(-w, y - 6);
+        fCtx.stroke();
+      }
+      // Central quill shaft
+      fCtx.strokeStyle = '#D9B886';
+      fCtx.lineWidth = 4;
+      fCtx.lineCap = 'round';
+      fCtx.beginPath();
+      fCtx.moveTo(0, 96);
+      fCtx.quadraticCurveTo(3, 10, 0, -76);
+      fCtx.stroke();
+      fCtx.restore();
+    }
+    const featherTex = new THREE.CanvasTexture(fCanvas);
+    featherTex.colorSpace = THREE.SRGBColorSpace;
+    const featherVaneGeo = new THREE.PlaneGeometry(0.46, 0.62);
+    const featherStemGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.004, 4); // unused placeholder kept for minimal diff
+    const featherMat = new THREE.MeshBasicMaterial({
+      map: featherTex,
+      transparent: true,
+      alphaTest: 0.04,
+      side: THREE.DoubleSide,
     });
 
     // Stylized friendly astronaut figure
@@ -397,6 +450,7 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       hammerHeadGeo,
       woodMat,
       steelMat,
+      featherTex,
       featherVaneGeo,
       featherStemGeo,
       featherMat,
@@ -453,6 +507,7 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       res.hammerHeadGeo.dispose();
       res.woodMat.dispose();
       res.steelMat.dispose();
+      res.featherTex.dispose();
       res.featherVaneGeo.dispose();
       res.featherStemGeo.dispose();
       res.featherMat.dispose();
@@ -825,10 +880,16 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
             material={res.earthRimMat}
           />
 
-          {/* Platform label */}
-          <Html position={[0, PAD_Y - 0.36, 0]} center distanceFactor={8} zIndexRange={[5, 0]}>
+          {/* Platform label (CSS-hidden outside drop mode to prevent React 19 <Html> removeChild race) */}
+          <Html
+            position={[0, PAD_Y - 0.36, 0]}
+            center
+            distanceFactor={8}
+            zIndexRange={[5, 0]}
+            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
+          >
             <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#38D9F5]/55 bg-[#0F1E3A]/85 px-3 py-1 text-[11px] font-bold text-[#A8F0FF]">
-              Земля · воздух
+              Земля · есть воздух
             </div>
           </Html>
 
@@ -854,13 +915,8 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
           </group>
 
           {/* Feather */}
-          <group ref={earthFeatherRef} position={[0.28, PAD_Y + DROP_HEIGHT, 0]}>
-            <mesh
-              rotation={[Math.PI * 0.5, 0, 0]}
-              geometry={res.featherVaneGeo}
-              material={res.featherMat}
-            />
-            <mesh geometry={res.featherStemGeo} material={res.featherMat} />
+          <group ref={earthFeatherRef} position={[0.28, PAD_Y + DROP_HEIGHT, 0]} rotation={[0, 0, 0]}>
+            <mesh geometry={res.featherVaneGeo} material={res.featherMat} />
           </group>
 
           {/* Soft upward air resistance arrows beneath Earth feather */}
@@ -885,14 +941,26 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
           <mesh geometry={res.rulerBarGeo} material={res.rulerMat} />
           <mesh position={[-0.1, -0.92, 0]} geometry={res.rulerTickGeo} material={res.rulerEarthTickMat} />
           <mesh position={[0.1, 1.18, 0]} geometry={res.rulerTickGeo} material={res.rulerMoonTickMat} />
-          <Html position={[-0.5, -0.92, 0]} center distanceFactor={8} zIndexRange={[5, 0]}>
-            <div className="pointer-events-none whitespace-nowrap text-[10px] font-bold text-[#38D9F5]">
-              1× ({jumpHeights.earthMeters.toFixed(1)} м)
+          <Html
+            position={[-0.48, -0.92, 0]}
+            center
+            distanceFactor={8}
+            zIndexRange={[5, 0]}
+            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
+          >
+            <div className="pointer-events-none whitespace-nowrap rounded-full bg-[#0F1E3A]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#38D9F5]">
+              Земля
             </div>
           </Html>
-          <Html position={[0.56, 1.18, 0]} center distanceFactor={8} zIndexRange={[5, 0]}>
-            <div className="pointer-events-none whitespace-nowrap text-[10px] font-bold text-[#FFD166]">
-              ≈ 6× ({jumpHeights.moonMeters.toFixed(1)} м)
+          <Html
+            position={[0.68, 1.05, 0]}
+            center
+            distanceFactor={8}
+            zIndexRange={[5, 0]}
+            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
+          >
+            <div className="pointer-events-none whitespace-nowrap rounded-full bg-[#0F1E3A]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#FFD166]">
+              В 6 раз выше!
             </div>
           </Html>
         </group>
@@ -907,15 +975,27 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
             material={res.moonRimMat}
           />
 
-          <Html position={[0, PAD_Y - 0.36, 0]} center distanceFactor={8} zIndexRange={[5, 0]}>
+          <Html
+            position={[0, PAD_Y - 0.36, 0]}
+            center
+            distanceFactor={8}
+            zIndexRange={[5, 0]}
+            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
+          >
             <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#2EE6A6]/55 bg-[#0F1E3A]/85 px-3 py-1 text-[11px] font-bold text-[#9CFFE0]">
-              Луна · вакуум
+              Луна · нет воздуха
             </div>
           </Html>
 
           {/* Simultaneous landing celebration badge */}
           {showSimultaneousBadge && (
-            <Html position={[0, PAD_Y + 0.95, 0.2]} center distanceFactor={7} zIndexRange={[10, 0]}>
+            <Html
+              position={[0, PAD_Y + 0.95, 0.2]}
+              center
+              distanceFactor={7}
+              zIndexRange={[10, 0]}
+              style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
+            >
               <div className="pointer-events-none animate-gentle-pulse whitespace-nowrap rounded-full border-2 border-[#2EE6A6] bg-[#0C2621]/92 px-4 py-1.5 font-display text-[15px] font-bold text-[#2EE6A6] shadow-[0_0_22px_rgba(46,230,166,0.45)]">
                 ОДНОВРЕМЕННО!
               </div>
@@ -944,13 +1024,8 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
           </group>
 
           {/* Feather */}
-          <group ref={moonFeatherRef} position={[0.28, PAD_Y + DROP_HEIGHT, 0]}>
-            <mesh
-              rotation={[Math.PI * 0.5, 0, 0]}
-              geometry={res.featherVaneGeo}
-              material={res.featherMat}
-            />
-            <mesh geometry={res.featherStemGeo} material={res.featherMat} />
+          <group ref={moonFeatherRef} position={[0.28, PAD_Y + DROP_HEIGHT, 0]} rotation={[0, 0, 0]}>
+            <mesh geometry={res.featherVaneGeo} material={res.featherMat} />
           </group>
 
           {/* Cute stylized astronaut jumping on Moon pad (6× higher!) */}

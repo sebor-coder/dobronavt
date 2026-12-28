@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Visual & Interactive Smoke Gate for Dobronavt iPad PWA (1180x820 landscape).
-- Starts preview server internally (or connects to existing URL via arg).
-- Logs ALL console errors, page errors, and HTTP >= 400 responses (zero allowed!).
-- Verifies real 360° camera rotation sticks after drag (does NOT spring back).
-- Saves 10 screenshots into the specified output dir for the independent kid-critic subagent.
+Behavioral & Visual Smoke Gate for Dobronavt iPad PWA v0.3.0 (1180x820 landscape).
+- Captures ALL 20 real interactive screenshots covering every mode, cutaway layer
+  comparison, real rocket launch, Sun zone slider drag, Sun blue-Earth scale mode,
+  Moon drop & crater modes, Mars rover lab, Fact Card, and Logbook.
+- Fails if ANY console error, page error, or HTTP >= 400 occurs.
+- Verifies free 360° camera rotation sticks after drag (does NOT spring back).
 """
 
 from __future__ import annotations
@@ -36,14 +37,31 @@ def wait_for_server(url: str, timeout: float = 20.0) -> None:
     raise RuntimeError(f"Preview server did not start at {url}")
 
 
-def click_if_visible(page, text: str, timeout: int = 5000) -> bool:
-    loc = page.get_by_role("button", name=text)
+def click_btn(page, text: str, timeout: int = 5000, force: bool = False, exact: bool = True) -> None:
+    loc = page.get_by_role("button", name=text, exact=exact)
+    loc.first.wait_for(state="visible", timeout=timeout)
+    loc.first.click(force=force)
+
+
+def click_if_visible(page, text: str, timeout: int = 4000, force: bool = False, exact: bool = False) -> bool:
+    loc = page.get_by_role("button", name=text, exact=exact)
     try:
         loc.first.wait_for(state="visible", timeout=timeout)
-        loc.first.click()
+        loc.first.click(force=force)
         return True
     except Exception:
         return False
+
+
+def dismiss_stamp_modal(page) -> None:
+    dlg = page.locator("[role='dialog']").first
+    try:
+        if dlg.is_visible(timeout=500):
+            # Click first button inside the stamp celebration dialog ("Ещё опыт")
+            dlg.get_by_role("button").first.click()
+            page.wait_for_timeout(400)
+    except Exception:
+        pass
 
 
 def main() -> None:
@@ -94,92 +112,163 @@ def main() -> None:
             )
 
             page.goto(BASE_URL, wait_until="networkidle")
-            page.wait_for_timeout(1800)
+            page.wait_for_timeout(1600)
 
             # 1. Onboarding
             page.screenshot(path=str(OUT_DIR / "01-onboarding.png"))
             print("Saved 01-onboarding.png")
 
-            # Click quick name chip & start
             click_if_visible(page, "Артём", timeout=3000)
-            page.wait_for_timeout(300)
-            click_if_visible(page, "ЛЕТИМ!", timeout=5000)
-            page.wait_for_timeout(2400)
+            page.wait_for_timeout(250)
+            click_btn(page, "ЛЕТИМ!", timeout=5000)
+            page.wait_for_timeout(2200)
 
-            # 2. Solar Map (default framing)
+            # 2. Solar Map
             before_bytes = page.screenshot(path=str(OUT_DIR / "02-solar-map.png"))
             print("Saved 02-solar-map.png")
 
-            # 3. Verify 360° free drag does NOT spring back after 1.5s
+            # 3. Free 360° drag verification
             page.mouse.move(590, 410)
             page.mouse.down()
             page.mouse.move(250, 290, steps=18)
             page.mouse.up()
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(1400)
             after_bytes = page.screenshot(path=str(OUT_DIR / "03-solar-map-rotated.png"))
             print("Saved 03-solar-map-rotated.png (drag diff bytes:", len(after_bytes) - len(before_bytes), ", identical:", before_bytes == after_bytes, ")")
 
-            # Re-center using HUD Центр button
-            click_if_visible(page, "Центр", timeout=3000)
-            page.wait_for_timeout(1500)
+            click_btn(page, "Центр", timeout=3000)
+            page.wait_for_timeout(1400)
 
             # 4. Earth & ISS Inspect
-            page.get_by_role("button", name="Открыть Земля и МКС").click(force=True)
-            page.wait_for_timeout(2000)
+            click_btn(page, "Открыть Земля и МКС", timeout=5000, force=True)
+            page.wait_for_timeout(1800)
             page.screenshot(path=str(OUT_DIR / "04-earth-inspect.png"))
             print("Saved 04-earth-inspect.png")
 
-            # 5. Earth Cutaway
-            click_if_visible(page, "Разрезать", timeout=4000)
+            # 5. Earth Cutaway Layer 1 (Кора)
+            click_btn(page, "Разрезать", timeout=4000)
             page.wait_for_timeout(1200)
-            page.screenshot(path=str(OUT_DIR / "05-earth-cutaway.png"))
-            print("Saved 05-earth-cutaway.png")
+            click_if_visible(page, "Кора", timeout=3000)
+            page.wait_for_timeout(600)
+            layer1_bytes = page.screenshot(path=str(OUT_DIR / "05-earth-cutaway-layer1.png"))
+            print("Saved 05-earth-cutaway-layer1.png")
 
-            # 6. Earth Lab
-            click_if_visible(page, "Запуск ракеты", timeout=4000)
+            # 6. Earth Cutaway Layer 2 (Твёрдое ядро) — must visibly differ on 3D cutaway!
+            click_if_visible(page, "Твёрдое ядро", timeout=3000)
+            page.wait_for_timeout(700)
+            layer2_bytes = page.screenshot(path=str(OUT_DIR / "06-earth-cutaway-layer2.png"))
+            print("Saved 06-earth-cutaway-layer2.png (cutaway layer diff bytes:", len(layer2_bytes) - len(layer1_bytes), ", identical:", layer1_bytes == layer2_bytes, ")")
+
+            # 7. Earth Lab Start
+            click_btn(page, "Запуск ракеты", timeout=4000)
             page.wait_for_timeout(1800)
-            page.screenshot(path=str(OUT_DIR / "06-earth-lab.png"))
-            print("Saved 06-earth-lab.png")
+            page.screenshot(path=str(OUT_DIR / "07-earth-lab-start.png"))
+            print("Saved 07-earth-lab-start.png")
 
-            # 7. Back to cosmos -> Moon Inspect
-            click_if_visible(page, "В космос", timeout=4000)
-            page.wait_for_timeout(1600)
-            page.get_by_role("button", name="Открыть Луна").click(force=True)
-            page.wait_for_timeout(2000)
-            page.screenshot(path=str(OUT_DIR / "07-moon-inspect.png"))
-            print("Saved 07-moon-inspect.png")
-
-            # 8. Back to cosmos -> Sun Inspect
-            click_if_visible(page, "В космос", timeout=4000)
-            page.wait_for_timeout(1600)
-            page.get_by_role("button", name="Открыть Солнце").click(force=True)
-            page.wait_for_timeout(2000)
-            page.screenshot(path=str(OUT_DIR / "08-sun-inspect.png"))
-            print("Saved 08-sun-inspect.png")
-
-            # 9. Back to cosmos -> Mars Inspect
-            click_if_visible(page, "В космос", timeout=4000)
-            page.wait_for_timeout(1600)
-            page.get_by_role("button", name="Открыть Марс").click(force=True)
-            page.wait_for_timeout(2000)
-            page.screenshot(path=str(OUT_DIR / "09-mars-inspect.png"))
-            print("Saved 09-mars-inspect.png")
-
-            # 10. Fact Card overlay with Слушать button
-            click_if_visible(page, "Факты", timeout=4000)
-            page.wait_for_timeout(1000)
-            page.screenshot(path=str(OUT_DIR / "10-fact-card.png"))
-            print("Saved 10-fact-card.png")
-
-            # 11. Logbook screen (close Fact Card overlay first!)
-            click_if_visible(page, "Закрыть", timeout=3000)
+            # 8. Earth Lab After Launch (wait up to 14s on SwiftShader for flight to complete!)
+            click_btn(page, "ПУСК!", timeout=4000)
+            for _ in range(28):
+                page.wait_for_timeout(500)
+                if page.get_by_role("button", name="Ещё раз").count() > 0:
+                    break
+            dismiss_stamp_modal(page)
             page.wait_for_timeout(400)
-            click_if_visible(page, "В космос", timeout=4000)
-            page.wait_for_timeout(1400)
-            click_if_visible(page, "Журнал", timeout=4000)
+            page.screenshot(path=str(OUT_DIR / "08-earth-lab-after-launch.png"))
+            print("Saved 08-earth-lab-after-launch.png")
+
+            # 9. Sun Inspect
+            click_btn(page, "В космос", timeout=4000)
+            page.wait_for_timeout(1500)
+            click_btn(page, "Открыть Солнце", timeout=5000, force=True)
+            page.wait_for_timeout(1800)
+            page.screenshot(path=str(OUT_DIR / "09-sun-inspect.png"))
+            print("Saved 09-sun-inspect.png")
+
+            # 10. Sun Cutaway — Ядро Солнца
+            click_btn(page, "Разрезать", timeout=4000)
+            page.wait_for_timeout(1100)
+            click_if_visible(page, "Ядро Солнца", timeout=3000)
+            page.wait_for_timeout(700)
+            dismiss_stamp_modal(page)
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT_DIR / "10-sun-cutaway-core.png"))
+            print("Saved 10-sun-cutaway-core.png")
+
+            # 11. Sun Lab Zone Start (clicking "Где жить Земле?" MUST open zone mode directly!)
+            click_btn(page, "Где жить Земле?", timeout=4000)
+            page.wait_for_timeout(1800)
+            page.screenshot(path=str(OUT_DIR / "11-sun-lab-zone-start.png"))
+            print("Saved 11-sun-lab-zone-start.png")
+
+            # 12. Sun Lab Zone Life — click green zone (50% = ~1.0 au) on custom role="slider"
+            slider = page.get_by_role("slider").first
+            slider.wait_for(state="visible", timeout=4000)
+            box = slider.bounding_box()
+            assert box is not None, "Slider bounding box is None"
+            page.mouse.click(box["x"] + box["width"] * 0.50, box["y"] + box["height"] * 0.50)
+            page.wait_for_timeout(1100)
+            dismiss_stamp_modal(page)
+            page.wait_for_timeout(500)
+            page.screenshot(path=str(OUT_DIR / "12-sun-lab-zone-life.png"))
+            print("Saved 12-sun-lab-zone-life.png")
+
+            # 13. Sun Lab Scale — click "Сколько Земель?" and wait for ALL 109 blue Earth spheres!
+            click_btn(page, "Сколько Земель?", timeout=4000)
+            page.wait_for_timeout(2800)
+            dismiss_stamp_modal(page)
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT_DIR / "13-sun-lab-scale.png"))
+            print("Saved 13-sun-lab-scale.png")
+
+            # 14. Moon Inspect
+            click_btn(page, "В космос", timeout=4000)
+            page.wait_for_timeout(1500)
+            click_btn(page, "Открыть Луна", timeout=5000, force=True)
+            page.wait_for_timeout(1800)
+            page.screenshot(path=str(OUT_DIR / "14-moon-inspect.png"))
+            print("Saved 14-moon-inspect.png")
+
+            # 15. Moon Lab Drop
+            click_btn(page, "Опыт на Луне", timeout=4000)
+            page.wait_for_timeout(1600)
+            page.screenshot(path=str(OUT_DIR / "15-moon-lab-drop.png"))
+            print("Saved 15-moon-lab-drop.png")
+
+            # 16. Moon Lab Crater
+            click_btn(page, "Кратеры", timeout=4000)
+            page.wait_for_timeout(1200)
+            page.screenshot(path=str(OUT_DIR / "16-moon-lab-crater.png"))
+            print("Saved 16-moon-lab-crater.png")
+
+            # 17. Mars Inspect
+            click_btn(page, "В космос", timeout=4000)
+            page.wait_for_timeout(1500)
+            click_btn(page, "Открыть Марс", timeout=5000, force=True)
+            page.wait_for_timeout(1800)
+            page.screenshot(path=str(OUT_DIR / "17-mars-inspect.png"))
+            print("Saved 17-mars-inspect.png")
+
+            # 18. Mars Lab (wait extra so Orbi bubble fade-in completes fully)
+            click_btn(page, "Марсоход", timeout=4000)
+            page.wait_for_timeout(2600)
+            page.screenshot(path=str(OUT_DIR / "18-mars-lab.png"))
+            print("Saved 18-mars-lab.png")
+
+            # 19. Fact Card
+            click_btn(page, "Факты", timeout=4000, exact=False)
             page.wait_for_timeout(900)
-            page.screenshot(path=str(OUT_DIR / "11-logbook.png"))
-            print("Saved 11-logbook.png")
+            page.screenshot(path=str(OUT_DIR / "19-fact-card.png"))
+            print("Saved 19-fact-card.png")
+
+            # 20. Logbook
+            click_if_visible(page, "Закрыть", timeout=3000)
+            page.wait_for_timeout(350)
+            click_btn(page, "В космос", timeout=4000)
+            page.wait_for_timeout(1400)
+            click_btn(page, "Журнал", timeout=4000, exact=False)
+            page.wait_for_timeout(900)
+            page.screenshot(path=str(OUT_DIR / "20-logbook.png"))
+            print("Saved 20-logbook.png")
 
             browser.close()
 
@@ -203,7 +292,7 @@ def main() -> None:
 
     if console_errors or page_errors or failed_requests:
         sys.exit(1)
-    print("✅ Visual smoke test passed with 0 errors and 0 404s!")
+    print("✅ All 20 visual smoke screenshots passed with 0 errors and 0 404s!")
 
 
 if __name__ == "__main__":

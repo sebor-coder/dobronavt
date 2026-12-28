@@ -128,7 +128,8 @@ for (const tex of REQUIRED_TEXTURES) {
   }
 }
 
-// Verify all 16 cards (12 basic + 4 deep) and all ORBI_VOICE_FILES entries have real MP3s
+// Verify all 16 cards (12 basic + 4 deep), all ORBI_SCRIPTS keys, all cutaway layers,
+// and all ORBI_VOICE_FILES entries have real MP3s
 for (const body of CELESTIAL_BODIES) {
   for (const card of body.factCards) {
     if (!ORBI_VOICE_FILES[card.id]) {
@@ -138,6 +139,17 @@ for (const body of CELESTIAL_BODIES) {
   if (!ORBI_VOICE_FILES[body.deepCard.id]) {
     errors.push(`Нет записи озвучки в ORBI_VOICE_FILES для карточки ${body.deepCard.id}`);
   }
+  for (const layer of body.cutawayLayers) {
+    const lk = `layer_${layer.id}`;
+    if (!ORBI_VOICE_FILES[lk]) {
+      errors.push(`Нет записи озвучки в ORBI_VOICE_FILES для слоя ${lk}`);
+    }
+  }
+}
+for (const scriptKey of Object.keys(ORBI_SCRIPTS)) {
+  if (!ORBI_VOICE_FILES[scriptKey]) {
+    errors.push(`Нет записи озвучки в ORBI_VOICE_FILES для реплики ${scriptKey}`);
+  }
 }
 for (const [voiceId, relPath] of Object.entries(ORBI_VOICE_FILES)) {
   if (relPath.startsWith('/')) {
@@ -146,6 +158,115 @@ for (const [voiceId, relPath] of Object.entries(ORBI_VOICE_FILES)) {
   const fullPath = path.join(publicDir, relPath);
   if (!fs.existsSync(fullPath) || fs.statSync(fullPath).size < 1500) {
     errors.push(`Отсутствует или повреждён MP3 для ${voiceId}: public/${relPath}`);
+  }
+}
+
+// Scan src/**/*.ts(x) for silent sayOrbi(...) calls missing a 3rd voiceId argument
+// (excluding the dynamic Dad HQ message branch inside OrbiWidget.tsx and type/store defs)
+function walkSrc(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkSrc(full));
+    } else if (/\.(ts|tsx)$/.test(entry.name)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+const srcDir = path.join(process.cwd(), 'src');
+for (const file of walkSrc(srcDir)) {
+  const norm = file.replace(/\\/g, '/');
+  if (norm.endsWith('/store/useAppStore.ts') || norm.endsWith('/types/lab.ts') || norm.endsWith('/App.tsx')) {
+    continue;
+  }
+  const content = fs.readFileSync(file, 'utf-8');
+  let searchFrom = 0;
+  while (true) {
+    const idx = content.indexOf('sayOrbi(', searchFrom);
+    if (idx === -1) break;
+    searchFrom = idx + 8;
+
+    // Extract balanced parentheses call args
+    let depth = 1;
+    let pos = idx + 8;
+    let inStr: string | null = null;
+    while (pos < content.length && depth > 0) {
+      const ch = content[pos];
+      if (inStr) {
+        if (ch === '\\') {
+          pos += 2;
+          continue;
+        }
+        if (ch === inStr) inStr = null;
+      } else {
+        if (ch === "'" || ch === '"' || ch === '`') inStr = ch;
+        else if (ch === '(') depth += 1;
+        else if (ch === ')') depth -= 1;
+      }
+      pos += 1;
+    }
+    const argStr = content.slice(idx + 8, pos - 1).trim();
+    // Skip dynamic Dad HQ message transcript in OrbiWidget.tsx
+    if (norm.endsWith('/ui/orbi/OrbiWidget.tsx') && argStr.includes('dadMsg.transcript')) {
+      continue;
+    }
+    // Count top-level commas
+    let commas = 0;
+    let d = 0;
+    let q: string | null = null;
+    for (let i = 0; i < argStr.length; i++) {
+      const ch = argStr[i];
+      if (q) {
+        if (ch === '\\') {
+          i += 1;
+          continue;
+        }
+        if (ch === q) q = null;
+      } else {
+        if (ch === "'" || ch === '"' || ch === '`') q = ch;
+        else if (ch === '(' || ch === '{' || ch === '[') d += 1;
+        else if (ch === ')' || ch === '}' || ch === ']') d -= 1;
+        else if (ch === ',' && d === 0) commas += 1;
+      }
+    }
+    if (commas < 2) {
+      const lineNo = content.slice(0, idx).split('\n').length;
+      errors.push(`Немой вызов sayOrbi() без voiceId в ${path.relative(process.cwd(), file)}:${lineNo}`);
+    } else {
+      // If 3rd arg is a literal string, confirm it exists in ORBI_VOICE_FILES
+      const topArgs: string[] = [];
+      let start = 0;
+      d = 0;
+      q = null;
+      for (let i = 0; i < argStr.length; i++) {
+        const ch = argStr[i];
+        if (q) {
+          if (ch === '\\') {
+            i += 1;
+            continue;
+          }
+          if (ch === q) q = null;
+        } else {
+          if (ch === "'" || ch === '"' || ch === '`') q = ch;
+          else if (ch === '(' || ch === '{' || ch === '[') d += 1;
+          else if (ch === ')' || ch === '}' || ch === ']') d -= 1;
+          else if (ch === ',' && d === 0) {
+            topArgs.push(argStr.slice(start, i).trim());
+            start = i + 1;
+          }
+        }
+      }
+      topArgs.push(argStr.slice(start).trim());
+      const vArg = topArgs[2] ?? '';
+      const litMatch = /^['"]([a-zA-Z0-9_-]+)['"]$/.exec(vArg);
+      if (litMatch && !ORBI_VOICE_FILES[litMatch[1]]) {
+        const lineNo = content.slice(0, idx).split('\n').length;
+        errors.push(`Неизвестный voiceId "${litMatch[1]}" в ${path.relative(process.cwd(), file)}:${lineNo}`);
+      }
+    }
   }
 }
 

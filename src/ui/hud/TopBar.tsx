@@ -213,8 +213,8 @@ export function TopBar({
             ) : (
               <>
                 <Star size={19} className="text-[#FFD166]" fill="#FFD166" />
-                <span className="tabular-nums font-display text-[16px] font-bold text-[#F4F7FC]">
-                  {coreCount}/{totalCore}
+                <span className="tabular-nums font-display text-[15px] font-bold text-[#F4F7FC]">
+                  Миссии: {coreCount}/{totalCore}
                 </span>
               </>
             )}

@@ -1,80 +1,31 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Rocket, ShieldCheck, Star } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Rocket, RotateCcw, ShieldCheck, Star } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { EARTH_ISS_SPEC } from '@/data/celestial/earth-iss';
 import { getOrbiLine } from '@/data/orbiScripts';
-import { simulateOrbitLaunch } from '@/engine/sim/orbitSim';
+import type { RocketEngineId, RocketPayloadId, RocketTankId } from '@/engine/sim/orbitSim';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types/lab';
-import { CockpitButton, GlassPanel, TactileSlider } from '@/ui/components';
+import { CockpitButton, GlassPanel, MissionBanner, TactileSlider } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
 import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
-import {
-  buildRocketConfigKey,
-  ENGINE_OPTIONS,
-  PAYLOAD_OPTIONS,
-  readEarthIssState,
-  TANK_OPTIONS,
-  type SelectorOption,
-} from './types';
+import { buildRocketConfigKey, readEarthIssState } from './types';
 
-function cycleOption<T extends string>(
-  options: readonly SelectorOption<T>[],
-  current: T,
-  dir: -1 | 1
-): T {
-  const idx = options.findIndex((o) => o.id === current);
-  const safeIdx = idx === -1 ? 0 : idx;
-  const nextIdx = (safeIdx + dir + options.length) % options.length;
-  return options[nextIdx].id;
-}
-
-function SelectorRow<T extends string>({
-  label,
-  options,
-  value,
-  disabled,
-  onSelect,
-}: {
+interface RocketPreset {
+  id: 'light' | 'iss' | 'super';
   label: string;
-  options: readonly SelectorOption<T>[];
-  value: T;
-  disabled: boolean;
-  onSelect: (next: T) => void;
-}) {
-  const activeOption = options.find((o) => o.id === value) ?? options[0];
-  return (
-    <div className="cockpit-tile flex items-center justify-between gap-1.5 rounded-[14px] px-2 py-1.5">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={`${label}: предыдущий`}
-        onClick={() => onSelect(cycleOption(options, value, -1))}
-        className="flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-[11px] bg-[#141E36]/80 text-[#38D9F5] transition-colors hover:bg-[#223359] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        <ChevronLeft size={20} strokeWidth={2.6} />
-      </button>
-      <div className="min-w-0 flex-1 text-center leading-tight">
-        <div className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#8FA2C4]">
-          {label}
-        </div>
-        <div className="font-display truncate text-[14px] font-bold text-[#F4F7FC]">
-          {activeOption.label}
-        </div>
-      </div>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={`${label}: следующий`}
-        onClick={() => onSelect(cycleOption(options, value, 1))}
-        className="flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-[11px] bg-[#141E36]/80 text-[#38D9F5] transition-colors hover:bg-[#223359] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        <ChevronRight size={20} strokeWidth={2.6} />
-      </button>
-    </div>
-  );
+  desc: string;
+  payload: RocketPayloadId;
+  tank: RocketTankId;
+  engine: RocketEngineId;
 }
+
+const ROCKET_PRESETS: readonly RocketPreset[] = [
+  { id: 'light', label: 'Лёгкая', desc: 'Для пробы', payload: 'probe', tank: 'small', engine: 'light' },
+  { id: 'iss', label: 'К МКС', desc: 'В самый раз', payload: 'probe', tank: 'medium', engine: 'orbital' },
+  { id: 'super', label: 'Супер', desc: 'Очень мощная', payload: 'satellite', tank: 'large', engine: 'booster' },
+];
 
 export default function EarthIssLabHud({
   api,
@@ -84,20 +35,9 @@ export default function EarthIssLabHud({
 }: MiniLabHudProps) {
   const state = readEarthIssState(labState);
   const earnedStampIds = useAppStore((s) => s.logbook['earth-iss']?.earnedStampIds ?? []);
+  const hasReachedOrbit = earnedStampIds.includes('earth-iss_core');
   const handledNonceRef = useRef<number>(-1);
   const arrivedRef = useRef(false);
-
-  const previewSim = useMemo(
-    () =>
-      simulateOrbitLaunch({
-        payload: state.payload,
-        tank: state.tank,
-        engine: state.engine,
-        thrustPct: state.thrustPct,
-        angleDeg: state.angleDeg,
-      }),
-    [state.payload, state.tank, state.engine, state.thrustPct, state.angleDeg]
-  );
 
   // Welcome line on initial lab mount
   useEffect(() => {
@@ -154,7 +94,7 @@ export default function EarthIssLabHud({
       api.awardStamp('earth-iss_b2');
       api.unlockFactCard('earth-iss_f3');
       api.updateRecord('maxSpeedKms', state.lastSpeedKms, 'max');
-      api.addDailyDiscovery('Земля и МКС: вторая космическая!', 'zap');
+      api.addDailyDiscovery('Земля и МКС: курс к другим планетам!', 'zap');
       const line = getOrbiLine('earth_wow_escape');
       api.sayOrbi(line.text, line.mood, line.id);
     } else if (state.lastOutcome === 'heavy_pad' || flags.includes('heavy_weak')) {
@@ -176,14 +116,12 @@ export default function EarthIssLabHud({
 
   const controlsLocked = state.phase === 'countdown' || state.phase === 'flying';
 
-  const massBarPct = Math.min(100, Math.round((previewSim.massRatio / 4.2) * 100));
-  const fuelBarPct = Math.min(100, Math.round(previewSim.fuelRatio * 100));
-  const massColor =
-    previewSim.outcome === 'heavy_pad'
-      ? '#FF8266'
-      : previewSim.outcome === 'orbit'
-        ? '#2EE6A6'
-        : '#38D9F5';
+  const activePresetId =
+    state.engine === 'booster'
+      ? 'super'
+      : state.engine === 'light'
+        ? 'light'
+        : 'iss';
 
   const handleLaunch = () => {
     if (controlsLocked) return;
@@ -205,38 +143,55 @@ export default function EarthIssLabHud({
     });
   };
 
-  const handlePartChange = (partial: Record<string, unknown>) => {
+  const handleSelectPreset = (preset: RocketPreset) => {
     api.playSfx('rocket_snap');
     patchLabState({
-      ...partial,
+      payload: preset.payload,
+      tank: preset.tank,
+      engine: preset.engine,
       ...(state.phase === 'finished' ? { phase: 'build', lastOutcome: null } : {}),
     });
   };
 
-  const outcomeTitle =
+  const outcomeInfo =
     state.lastOutcome === 'orbit'
-      ? 'Орбита МКС достигнута!'
+      ? {
+          title: 'Ура! Ракета рядом с МКС!',
+          hint: 'Попробуй выбрать «Супер» и умчаться дальше!',
+          color: '#2EE6A6',
+        }
       : state.lastOutcome === 'escape'
-        ? 'Курс к другим планетам!'
+        ? {
+            title: 'Ракета умчалась к другим планетам!',
+            hint: 'Чтобы остаться у МКС — убавь «Мощность»!',
+            color: '#38D9F5',
+          }
         : state.lastOutcome === 'heavy_pad'
-          ? 'Ракета тяжеловата для старта'
-          : 'Мягкое приводнение на парашюте';
-
-  const outcomeColor =
-    state.lastOutcome === 'orbit'
-      ? '#2EE6A6'
-      : state.lastOutcome === 'escape'
-        ? '#38D9F5'
-        : '#FFD166';
+          ? {
+              title: 'Ракета тяжеловата для старта',
+              hint: 'Выбери «К МКС» или добавь «Мощность»!',
+              color: '#FFD166',
+            }
+          : state.lastWhatIfFlags.includes('vertical_90')
+            ? {
+                title: 'Взлетела высоко, но упала обратно',
+                hint: 'Наклони ползунок «Наклон вбок» влево ←',
+                color: '#FFD166',
+              }
+            : {
+                title: 'Мягкий спуск на парашюте',
+                hint: 'Подвинь «Наклон» левее или добавь «Мощность»!',
+                color: '#FFD166',
+              };
 
   return (
     <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
-      {/* Top Bar + Discovery Stars */}
+      {/* Top Bar + Discovery Stars + clear 1-line MissionBanner */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <TopBar
             mode="lab"
-            title="Запуск на орбиту"
+            title="Запуск ракеты"
             backLabel="В космос"
             onBack={onExitToMap}
             showGear={false}
@@ -259,32 +214,35 @@ export default function EarthIssLabHud({
           </div>
         </div>
 
-        {/* Row 2: Safety frame badge + unified compact WorldModeDock */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#38D9F5]/55 bg-[#0F1E3A]/88 px-3.5 py-1.5 text-[12px] font-extrabold uppercase tracking-[0.07em] text-[#A8F0FF] shadow-md">
-              <ShieldCheck size={16} className="text-[#2EE6A6]" />
-              <span>БЕСПИЛОТНЫЙ ТЕСТ</span>
-            </div>
-
-            <div className="hidden items-center gap-1.5 rounded-full border border-[#2EE6A6]/35 bg-[#0F1E3A]/75 px-3 py-1 text-[11px] font-bold text-[#B8C6E0] sm:inline-flex">
-              <span className="h-2 w-2 rounded-full bg-[#2EE6A6]" />
-              <span>Притяжение Земли</span>
-            </div>
+          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#38D9F5]/45 bg-[#0F1E3A]/85 px-3.5 py-1.5 text-[12px] font-bold text-[#B8F0FF]">
+            <ShieldCheck size={15} className="text-[#2EE6A6]" />
+            <span>Беспилотная ракета</span>
           </div>
 
           <WorldModeDock body={EARTH_ISS_SPEC} activeMode="lab" compact />
         </div>
+
+        {state.phase === 'build' && (
+          <MissionBanner
+            done={hasReachedOrbit}
+            text={
+              hasReachedOrbit
+                ? 'Ура! Ракета на орбите МКС! Попробуй разогнаться к другим планетам!'
+                : 'Задание: Выведи ракету на зелёное кольцо к станции МКС!'
+            }
+          />
+        )}
       </div>
 
-      {/* Gentle non-flashing countdown indicator */}
+      {/* Gentle countdown indicator */}
       {state.phase === 'countdown' && (
         <motion.div
           key={`cd-${state.countdownVal}`}
           initial={{ scale: 0.85, opacity: 0.6 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ duration: 0.22 }}
-          className="pointer-events-none fixed top-24 left-[36%] z-30 -translate-x-1/2 rounded-[24px] border border-[#FFD166]/70 bg-[#141E36]/92 px-7 py-3 text-center shadow-[0_8px_28px_rgba(245,166,35,0.3)]"
+          className="pointer-events-none fixed top-[148px] left-[42%] z-30 -translate-x-1/2 rounded-[24px] border border-[#FFD166]/70 bg-[#141E36]/92 px-7 py-3 text-center shadow-[0_8px_28px_rgba(245,166,35,0.3)]"
         >
           <div className="text-[11px] font-bold uppercase tracking-[0.09em] text-[#B8C6E0]">
             СТАРТ ЧЕРЕЗ
@@ -295,90 +253,71 @@ export default function EarthIssLabHud({
         </motion.div>
       )}
 
-      {/* Post-launch compact outcome chip */}
+      {/* Post-launch unmistakable outcome chip with exact next-step hint */}
       {state.phase === 'finished' && state.lastOutcome && (
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto cockpit-tile fixed top-24 left-[34%] z-30 -translate-x-1/2 rounded-[20px] border px-4 py-2.5 text-center shadow-lg"
-          style={{ borderColor: `${outcomeColor}88` }}
+          className="pointer-events-auto cockpit-tile fixed top-[148px] left-[42%] z-30 max-w-[390px] -translate-x-1/2 rounded-[20px] border px-5 py-2.5 text-center shadow-lg"
+          style={{ borderColor: `${outcomeInfo.color}99` }}
         >
-          <div className="font-display text-[16px] font-bold" style={{ color: outcomeColor }}>
-            {outcomeTitle}
+          <div className="font-display text-[17px] font-bold" style={{ color: outcomeInfo.color }}>
+            {outcomeInfo.title}
           </div>
-          <div className="tabular-nums mt-0.5 flex items-center justify-center gap-3 text-[12px] font-bold text-[#F4F7FC]">
-            <span>Высота: ≈ {state.lastMaxAltKm} км</span>
-            <span>·</span>
-            <span>Скорость: {state.lastSpeedKms.toFixed(1)} км/с</span>
+          <div className="mt-1 text-[13px] font-semibold text-[#F4F7FC]">
+            {outcomeInfo.hint}
           </div>
         </motion.div>
       )}
 
-      {/* Right compact glass engineering dock (272px, palm-rest safe) */}
+      {/* Right simple 3-step launch panel (ZERO scroll, ZERO jargon!) */}
       <GlassPanel
         variant="glass"
         rounded="lg"
         padding="sm"
-        className="pointer-events-auto fixed top-[142px] right-6 bottom-[28px] flex w-[272px] flex-col justify-between gap-2 overflow-hidden"
+        className="pointer-events-auto fixed top-[178px] right-6 bottom-[28px] flex w-[286px] flex-col justify-between gap-3"
       >
-        <div className="scroll-region flex min-h-0 flex-1 flex-col gap-1.5 pr-0.5">
-          {/* 3 unmanned rocket part selectors */}
-          <SelectorRow
-            label="Верх"
-            options={PAYLOAD_OPTIONS}
-            value={state.payload}
-            disabled={controlsLocked}
-            onSelect={(payload) => handlePartChange({ payload })}
-          />
-          <SelectorRow
-            label="Бак"
-            options={TANK_OPTIONS}
-            value={state.tank}
-            disabled={controlsLocked}
-            onSelect={(tank) => handlePartChange({ tank })}
-          />
-          <SelectorRow
-            label="Двигатель"
-            options={ENGINE_OPTIONS}
-            value={state.engine}
-            disabled={controlsLocked}
-            onSelect={(engine) => handlePartChange({ engine })}
-          />
-
-          {/* Linked PhET Mass & Fuel bars */}
-          <div className="cockpit-tile mt-0.5 flex flex-col gap-2 rounded-[14px] px-3 py-2">
-            <div>
-              <div className="mb-1 flex items-center justify-between text-[12px] font-bold">
-                <span className="text-[#B8C6E0]">Масса и тяга</span>
-                <span className="tabular-nums" style={{ color: massColor }}>
-                  {previewSim.massRatio.toFixed(1)}×
-                </span>
-              </div>
-              <div className="h-[8px] w-full overflow-hidden rounded-full bg-[#0F172B]">
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{ width: `${massBarPct}%`, backgroundColor: massColor }}
-                />
-              </div>
+        <div className="flex flex-col gap-3">
+          {/* Step 1: 3 big visual rocket presets */}
+          <div className="cockpit-tile rounded-[18px] p-2.5">
+            <div className="mb-2 px-1 text-[12px] font-extrabold uppercase tracking-[0.05em] text-[#8FA2C4]">
+              Шаг 1 · Выбери ракету
             </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between text-[12px] font-bold">
-                <span className="text-[#B8C6E0]">Топливо</span>
-                <span className="tabular-nums text-[#38D9F5]">{fuelBarPct}%</span>
-              </div>
-              <div className="h-[8px] w-full overflow-hidden rounded-full bg-[#0F172B]">
-                <div
-                  className="h-full rounded-full bg-[#38D9F5] transition-all duration-200"
-                  style={{ width: `${fuelBarPct}%` }}
-                />
-              </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {ROCKET_PRESETS.map((preset) => {
+                const active = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={controlsLocked}
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`flex min-h-[64px] cursor-pointer flex-col items-center justify-center rounded-[14px] border px-1.5 py-2 text-center transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+                      active
+                        ? 'border-[#FFE0A3]/80 bg-[#F5A623] text-[#131926] shadow-[0_3px_14px_rgba(245,166,35,0.4)]'
+                        : 'border-[#B8C6E0]/20 bg-[#141E36]/80 text-[#F4F7FC] hover:bg-[#223359]'
+                    }`}
+                  >
+                    <span className="font-display text-[13px] leading-tight font-bold">
+                      {preset.label}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[10px] leading-tight font-semibold ${
+                        active ? 'text-[#2B1F08]' : 'text-[#9FB2D4]'
+                      }`}
+                    >
+                      {preset.desc}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Sliders: Thrust & Angle */}
-          <div className="px-1 pt-0.5">
+          {/* Step 2: Мощность */}
+          <div className="cockpit-tile rounded-[18px] px-3 pt-2 pb-4">
             <TactileSlider
-              label="Тяга"
+              label="Шаг 2 · Мощность"
               valueLabel={`${state.thrustPct}%`}
               value={state.thrustPct}
               min={40}
@@ -386,6 +325,10 @@ export default function EarthIssLabHud({
               step={5}
               accentColor="#F5A623"
               disabled={controlsLocked}
+              markers={[
+                { value: 45, label: 'Слабо', color: '#B8C6E0' },
+                { value: 115, label: 'Сильно', color: '#FFD166' },
+              ]}
               onChange={(thrustPct) =>
                 patchLabState({
                   thrustPct,
@@ -393,8 +336,12 @@ export default function EarthIssLabHud({
                 })
               }
             />
+          </div>
+
+          {/* Step 3: Наклон вбок */}
+          <div className="cockpit-tile rounded-[18px] px-3 pt-2 pb-4">
             <TactileSlider
-              label="Угол старта"
+              label="Шаг 3 · Наклон вбок"
               valueLabel={`${state.angleDeg}°`}
               value={state.angleDeg}
               min={35}
@@ -402,6 +349,10 @@ export default function EarthIssLabHud({
               step={1}
               accentColor="#38D9F5"
               disabled={controlsLocked}
+              markers={[
+                { value: 40, label: '← Вбок', color: '#38D9F5' },
+                { value: 86, label: 'Вверх ↑', color: '#B8C6E0' },
+              ]}
               onChange={(angleDeg) =>
                 patchLabState({
                   angleDeg,
@@ -412,38 +363,30 @@ export default function EarthIssLabHud({
           </div>
         </div>
 
-        {/* Bottom CTA row: 1x/2x toggle + big amber ПУСК! */}
-        <div className="flex items-center gap-2 pt-1">
-          <CockpitButton
-            variant="secondary"
-            size="md"
-            active={state.speedMultiplier === 2}
-            onClick={() =>
-              patchLabState({ speedMultiplier: state.speedMultiplier === 1 ? 2 : 1 })
-            }
-            className="w-[68px] shrink-0 px-2 tabular-nums"
-            aria-label="Скорость анимации"
-          >
-            {state.speedMultiplier}×
-          </CockpitButton>
-          <CockpitButton
-            variant={state.phase === 'finished' ? 'secondary' : 'primary'}
-            size="md"
-            disabled={controlsLocked}
-            onClick={handleLaunch}
-            sfxId={null}
-            icon={<Rocket size={20} />}
-            className="flex-1"
-          >
-            {state.phase === 'countdown'
-              ? `${state.countdownVal}...`
-              : state.phase === 'flying'
-                ? 'Полёт...'
-                : state.phase === 'finished'
-                  ? 'Пересобрать'
-                  : 'ПУСК!'}
-          </CockpitButton>
-        </div>
+        {/* One big unmistakable CTA */}
+        <CockpitButton
+          variant={state.phase === 'finished' ? 'secondary' : 'primary'}
+          size="lg"
+          disabled={controlsLocked}
+          onClick={handleLaunch}
+          sfxId={null}
+          icon={
+            state.phase === 'finished' ? (
+              <RotateCcw size={22} strokeWidth={2.4} />
+            ) : (
+              <Rocket size={24} strokeWidth={2.4} />
+            )
+          }
+          className="min-h-[68px] w-full text-[20px]"
+        >
+          {state.phase === 'countdown'
+            ? `${state.countdownVal}...`
+            : state.phase === 'flying'
+              ? 'Ракета летит!'
+              : state.phase === 'finished'
+                ? 'Ещё раз'
+                : 'ПУСК!'}
+        </CockpitButton>
       </GlassPanel>
 
       {/* Left-bottom Orbi companion */}

@@ -6,8 +6,8 @@ import type { CelestialBodySpec } from '@/types';
 
 const LAB_CTA_LABELS: Record<string, string> = {
   'earth-iss': 'Запуск ракеты',
-  moon: 'Кратеры',
-  sun: 'Зона Жизни',
+  moon: 'Опыт на Луне',
+  sun: 'Где жить Земле?',
   mars: 'Марсоход',
 };
 

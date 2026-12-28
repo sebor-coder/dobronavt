@@ -20,7 +20,7 @@ import {
 } from '@/engine/sim/craterSim';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types/lab';
-import { CockpitButton, GlassPanel } from '@/ui/components';
+import { CockpitButton, GlassPanel, MissionBanner } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
 import { WorldModeDock } from '@/ui/hud/WorldModeDock';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
@@ -86,6 +86,7 @@ export default function MoonLabHud({
 
   const dropTimes = useMemo(() => computeDropTimes(1.8), []);
   const jumpHeights = useMemo(() => computeJumpHeights(40), []);
+  const hasCoreStamp = earnedStampIds.includes('moon_core');
 
   // Welcome line on initial mount
   useEffect(() => {
@@ -280,6 +281,8 @@ export default function MoonLabHud({
                 onClick={() => {
                   api.playSfx('ui_toggle');
                   patchLabState({ mode: 'drop' });
+                  const line = getOrbiLine('moon_drop_intro');
+                  api.sayOrbi(line.text, line.mood, line.id);
                 }}
                 className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-all ${
                   state.mode === 'drop'
@@ -295,6 +298,8 @@ export default function MoonLabHud({
                 onClick={() => {
                   api.playSfx('ui_toggle');
                   patchLabState({ mode: 'crater' });
+                  const line = getOrbiLine('moon_crater_intro');
+                  api.sayOrbi(line.text, line.mood, line.id);
                 }}
                 className={`flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition-all ${
                   state.mode === 'crater'
@@ -310,6 +315,15 @@ export default function MoonLabHud({
 
           <WorldModeDock body={MOON_SPEC} activeMode="lab" compact />
         </div>
+
+        <MissionBanner
+          done={hasCoreStamp}
+          text={
+            state.mode === 'drop'
+              ? 'Нажми «СБРОСИТЬ» на Земле, а потом на Луне — и сравни!'
+              : 'Нажми на Луну и жми «БРОСИТЬ КАМЕНЬ»!'
+          }
+        />
       </div>
 
       {/* Right compact glass dock */}
@@ -317,18 +331,18 @@ export default function MoonLabHud({
         variant="glass"
         rounded="lg"
         padding="sm"
-        className="pointer-events-auto fixed top-[142px] right-6 bottom-[28px] flex w-[274px] flex-col justify-between gap-2 overflow-hidden"
+        className="pointer-events-auto fixed top-[174px] right-6 bottom-[28px] flex w-[278px] flex-col justify-between gap-2 overflow-hidden"
       >
         {state.mode === 'drop' ? (
           <>
             <div className="scroll-region flex min-h-0 flex-1 flex-col gap-2">
               <TierPills
-                label="Где роняем"
+                label="Выбери место"
                 value={state.dropGravity}
                 disabled={busyDrop}
                 options={[
-                  { value: 'earth', label: 'Земля (воздух)' },
-                  { value: 'moon', label: 'Луна (вакуум)' },
+                  { value: 'earth', label: 'Земля' },
+                  { value: 'moon', label: 'Луна' },
                 ]}
                 onSelect={(dropGravity) => {
                   api.playSfx('ui_toggle');
@@ -336,50 +350,32 @@ export default function MoonLabHud({
                 }}
               />
 
-              {/* Linked physics numbers tile */}
-              <div className="cockpit-tile rounded-[14px] px-3 py-2.5 text-[13px]">
-                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-[#8FA2C4]">
-                  Время падения (1.8 м)
-                </div>
+              {/* Simple plain-Russian outcome card */}
+              <div className="cockpit-tile rounded-[14px] px-3 py-3 text-[13px] leading-snug">
                 {state.dropGravity === 'earth' ? (
-                  <div className="flex flex-col gap-1 tabular-nums text-[#F4F7FC]">
-                    <div className="flex justify-between">
-                      <span className="text-[#B8C6E0]">Молоток:</span>
-                      <span className="font-bold text-[#FF8266]">{dropTimes.earthHammerSec} с</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#B8C6E0]">Перо (воздух):</span>
-                      <span className="font-bold text-[#38D9F5]">{dropTimes.earthFeatherSec} с</span>
-                    </div>
-                  </div>
+                  <p className="font-semibold text-[#DCE8FA]">
+                    На Земле есть воздух — он тормозит лёгкое перо!
+                  </p>
                 ) : (
-                  <div className="flex flex-col gap-1 tabular-nums text-[#F4F7FC]">
-                    <div className="flex justify-between">
-                      <span className="text-[#B8C6E0]">Молоток:</span>
-                      <span className="font-bold text-[#2EE6A6]">{dropTimes.moonVacuumSec} с</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#B8C6E0]">Перо (вакуум):</span>
-                      <span className="font-bold text-[#2EE6A6]">{dropTimes.moonVacuumSec} с</span>
-                    </div>
-                  </div>
+                  <p className="font-semibold text-[#A8FFE2]">
+                    На Луне нет воздуха — молоток и перо упадут вместе!
+                  </p>
                 )}
               </div>
 
               <div className="cockpit-tile rounded-[14px] px-3 py-2.5 text-[13px]">
                 <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.05em] text-[#8FA2C4]">
-                  Сравнение прыжка
+                  Высота прыжка
                 </div>
                 <div className="tabular-nums flex items-center justify-between text-[#F4F7FC]">
                   <span className="text-[#38D9F5]">Земля: {jumpHeights.earthMeters.toFixed(1)} м</span>
                   <span className="font-bold text-[#FFD166]">
-                    Луна: ≈ {jumpHeights.moonMeters.toFixed(1)} м
+                    Луна: в 6 раз выше!
                   </span>
                 </div>
-                <div className="mt-1 text-[11px] text-[#B8C6E0]">
-                  Сила тяжести на Луне примерно в 6 раз слабее!
-                </div>
               </div>
+              {/* keep dropTimes referenced cleanly for future tooltip */}
+              <span className="sr-only">{dropTimes.moonVacuumSec}</span>
             </div>
 
             <div className="flex flex-col gap-2 pt-1">
@@ -412,11 +408,11 @@ export default function MoonLabHud({
           <>
             <div className="scroll-region flex min-h-0 flex-1 flex-col gap-2">
               <div className="rounded-[12px] border border-[#38D9F5]/30 bg-[#0F1E3A]/75 px-3 py-1.5 text-center text-[11px] font-bold text-[#A8F0FF]">
-                Тапни по поверхности, чтобы навести метку ◉
+                Нажми на Луну, чтобы выбрать место ◉
               </div>
 
               <TierPills<CraterSizeTier>
-                label="Размер пробы"
+                label="Камень"
                 value={state.craterSize}
                 disabled={busyCrater}
                 options={[
@@ -431,7 +427,7 @@ export default function MoonLabHud({
               />
 
               <TierPills<CraterSpeedTier>
-                label="Скорость пробы"
+                label="Скорость"
                 value={state.craterSpeed}
                 disabled={busyCrater}
                 options={[
@@ -446,12 +442,12 @@ export default function MoonLabHud({
               />
 
               <TierPills<CraterAngleDeg>
-                label="Угол входа"
+                label="Как летит"
                 value={state.craterAngle}
                 disabled={busyCrater}
                 options={[
-                  { value: 90, label: '90° сверху' },
-                  { value: 35, label: '35° наискосок' },
+                  { value: 90, label: 'Сверху' },
+                  { value: 35, label: 'Наискосок' },
                 ]}
                 onSelect={(craterAngle) => {
                   api.playSfx('ui_tap');
@@ -459,15 +455,15 @@ export default function MoonLabHud({
                 }}
               />
 
-              {/* Last crater scientific result */}
+              {/* Last crater simple result */}
               <div className="cockpit-tile rounded-[14px] px-3 py-2 text-[12px]">
                 <div className="flex items-center justify-between">
                   <span className="font-bold uppercase tracking-[0.04em] text-[#8FA2C4]">
-                    Кратеров: {state.craterCount} / 6
+                    Ямок: {state.craterCount} / 6
                   </span>
                   {state.lastCrater?.hasCentralPeak && (
                     <span className="rounded-full bg-[#FFD166]/20 px-2 py-0.5 text-[10px] font-bold text-[#FFD166]">
-                      Пик в центре
+                      Горка в центре
                     </span>
                   )}
                 </div>
@@ -477,12 +473,12 @@ export default function MoonLabHud({
                       ≈ {state.lastDiameterKm} км
                     </span>
                     <span className="text-[11px] font-bold text-[#F4F7FC]">
-                      Круглый: {state.lastRoundnessPct}%
+                      Круглая: {state.lastRoundnessPct}%
                     </span>
                   </div>
                 ) : (
                   <div className="mt-1 text-[11px] text-[#B8C6E0]">
-                    Проверь косой угол 35° — форма удивит!
+                    Попробуй «Наискосок» — форма удивит!
                   </div>
                 )}
               </div>
@@ -498,7 +494,7 @@ export default function MoonLabHud({
                 icon={<Sparkles size={19} />}
                 className="w-full"
               >
-                {state.probeRunning ? 'Проба летит...' : 'ЗАПУСТИТЬ ПРОБУ'}
+                {state.probeRunning ? 'Камень летит...' : 'БРОСИТЬ КАМЕНЬ'}
               </CockpitButton>
               <CockpitButton
                 variant="ghost"

@@ -273,10 +273,8 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       const line = getOrbiLine('mars_water_found');
       api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'salt_crust') {
-      api.sayOrbi(
-        'Белая соляная корка! Значит, давным-давно здесь плескалось тёплое марсианское озеро.',
-        'happy'
-      );
+      const line = getOrbiLine('mars_water_found');
+      api.sayOrbi(line.text, line.mood, line.id);
     }
 
     if (scanned.length >= 3) {
@@ -565,10 +563,8 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
     e.stopPropagation();
     const cur = stateRef.current;
     if (cur.isSleeping) {
-      api.sayOrbi(
-        'Марсоход сейчас бережёт батарею во сне. Переключи погоду на «Ясно», чтобы разбудить его!',
-        'thinking'
-      );
+      const line = getOrbiLine('mars_sleep_tap');
+      api.sayOrbi(line.text, line.mood, line.id);
       return;
     }
     const tx = THREE.MathUtils.clamp(e.point.x, -MARS_CRATER_LIMIT, MARS_CRATER_LIMIT);
@@ -585,10 +581,8 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
     e.stopPropagation();
     const cur = stateRef.current;
     if (cur.isSleeping) {
-      api.sayOrbi(
-        'Подождём ясной погоды — сейчас марсоход спокойно подзаряжает батарею!',
-        'thinking'
-      );
+      const line = getOrbiLine('mars_sleep_tap');
+      api.sayOrbi(line.text, line.mood, line.id);
       return;
     }
     const r = roverRef.current;
@@ -868,20 +862,22 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
               />
             </mesh>
 
-            {/* Glowing discovery ring */}
+            {/* Glowing discovery ring lifted cleanly above dune slope */}
             <mesh
               ref={(el) => {
                 spotRingRefs.current[spot.id] = el;
               }}
               geometry={sceneResources.spotRingGeo}
-              position={[0, 0.04, 0]}
+              position={[0, 0.14, 0]}
+              renderOrder={5}
             >
               <meshBasicMaterial
                 color={isScanned ? '#2EE6A6' : spot.glowHex}
                 transparent
-                opacity={isScanned ? 0.55 : 0.78}
+                opacity={isScanned ? 0.72 : 0.92}
                 side={THREE.DoubleSide}
                 depthWrite={false}
+                depthTest={false}
               />
             </mesh>
           </group>

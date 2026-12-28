@@ -17,7 +17,7 @@ export interface OrbiWidgetProps {
   className?: string;
 }
 
-const BUBBLE_AUTO_HIDE_MS = 4500;
+const BUBBLE_AUTO_HIDE_MS = 7000;
 const ORBI_TAPPED_STORAGE_KEY = 'dobronavt:orbi_tapped';
 
 const WAVE_BARS = [
@@ -206,7 +206,7 @@ export function OrbiWidget({
     const nextMood: OrbiMood = orbiBubble?.mood === 'curious' ? 'happy' : 'curious';
     audioEngine.playOrbiMood(nextMood);
     if (!orbiBubble) {
-      sayOrbi('Я рядом, Капитан {captainName}! Попробуем что-нибудь новое?', nextMood);
+      sayOrbi('Попробуй нажать на Землю или Солнце — там ждут классные опыты!', nextMood, 'map_idle_hint');
     }
   };
 
