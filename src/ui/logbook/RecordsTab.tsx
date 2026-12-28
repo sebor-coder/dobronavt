@@ -26,7 +26,7 @@ export function RecordsTab() {
             : 'Ещё впереди',
       sub:
         logbook['earth-iss']?.earnedStampIds.includes('earth-iss_core')
-          ? 'Дрон «Проба-1» вышел к МКС'
+          ? 'Твоя ракета вышла к МКС'
           : 'Запусти пробу в лаборатории Земли',
     },
     {

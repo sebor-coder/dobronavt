@@ -5,7 +5,7 @@ export interface InterestRadarChartProps {
   snapshot: InterestRadarSnapshot;
 }
 
-const CX = 150;
+const CX = 170;
 const CY = 136;
 const MAX_R = 88;
 
@@ -70,9 +70,9 @@ export function InterestRadarChart({ snapshot }: InterestRadarChartProps) {
       {/* 4-axis SVG diamond radar */}
       <div className="flex items-center justify-center">
         <svg
-          width="300"
+          width="340"
           height="272"
-          viewBox="0 0 300 272"
+          viewBox="0 0 340 272"
           role="img"
           aria-label="Диаграмма Радара интересов по 4 направлениям"
           className="max-w-full"

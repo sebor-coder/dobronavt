@@ -70,7 +70,7 @@ function projectLabelToDom(
   const rawX = (_labelProj.x * 0.5 + 0.5) * width;
   const rawY = (-_labelProj.y * 0.5 + 0.5) * height;
   const px = Math.min(Math.max(rawX, 82), Math.max(82, width - 82));
-  const py = Math.min(Math.max(rawY, 92), Math.max(92, height - 118));
+  const py = Math.min(Math.max(rawY, 132), Math.max(132, height - 136));
 
   el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
   el.style.opacity = '1';

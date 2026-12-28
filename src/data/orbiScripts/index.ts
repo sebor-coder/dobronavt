@@ -53,7 +53,7 @@ export const ORBI_SCRIPTS: Record<string, OrbiScriptLine> = {
   earth_arrive: {
     id: 'earth_arrive',
     mood: 'curious',
-    text: 'Выбери ракету справа и жми «ПУСК!» Выведем дрон «Проба-1» на зелёное кольцо к МКС!',
+    text: 'Выбери ракету справа и жми «ПУСК!» Выведем её на зелёное кольцо к МКС!',
   },
   earth_hint: {
     id: 'earth_hint',
@@ -68,7 +68,7 @@ export const ORBI_SCRIPTS: Record<string, OrbiScriptLine> = {
   earth_fail_vertical: {
     id: 'earth_fail_vertical',
     mood: 'curious',
-    text: 'Взлетела высоко, но упала обратно! Подвинь «Наклон» левее вбок — нужна скорость вбок!',
+    text: 'Взлетела высоко, но упала обратно! Подвинь «Наклон» левее — ракете нужен быстрый разгон вбок!',
   },
   earth_fail_heavy: {
     id: 'earth_fail_heavy',
@@ -152,7 +152,7 @@ export const ORBI_SCRIPTS: Record<string, OrbiScriptLine> = {
   sun_core_found: {
     id: 'sun_core_found',
     mood: 'amazed',
-    text: 'Это самое сердце Солнца! Тут 15 миллионов градусов — отсюда рождается свет!',
+    text: 'Это самое сердце Солнца! Тут 15 миллионов градусов — здесь рождается свет и тепло!',
   },
   sun_hint: {
     id: 'sun_hint',
@@ -162,7 +162,7 @@ export const ORBI_SCRIPTS: Record<string, OrbiScriptLine> = {
   sun_too_hot: {
     id: 'sun_too_hot',
     mood: 'thinking',
-    text: 'Ой, вода закипела в пар! Слишком близко — подвинь ползунок правее!',
+    text: 'На модели вода стала паром! Слишком близко — подвинь ползунок правее!',
   },
   sun_too_cold: {
     id: 'sun_too_cold',
@@ -184,7 +184,7 @@ export const ORBI_SCRIPTS: Record<string, OrbiScriptLine> = {
   mars_arrive: {
     id: 'mars_arrive',
     mood: 'curious',
-    text: 'Нажми на светящийся камень на грунте — марсоход подъедет, а потом жми «ЛАЗЕР»!',
+    text: 'Нажми на светящийся камень — марсоход сам подъедет и изучит его! Или жми «ЛАЗЕР» и «РАДАР ВОДЫ» внизу!',
   },
   mars_hint: {
     id: 'mars_hint',

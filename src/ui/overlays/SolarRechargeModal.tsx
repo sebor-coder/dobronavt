@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { BatteryCharging, Moon, Sparkles, Sun } from 'lucide-react';
+import { BatteryCharging, Moon, Sparkles, Sun, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
 import { useAppStore } from '@/store/useAppStore';
@@ -8,6 +8,7 @@ import { CockpitButton } from '@/ui/components';
 import { OrbiAvatar } from '@/ui/orbi';
 
 const DAD_HOLD_MS = 2000;
+const HOLD_MOVE_CANCEL_PX = 24;
 
 export function SolarRechargeModal() {
   const phase = useAppStore((s) => s.restRitualPhase);
@@ -15,10 +16,11 @@ export function SolarRechargeModal() {
   const selectDailyDiscovery = useAppStore((s) => s.selectDailyDiscovery);
   const setRestRitualPhase = useAppStore((s) => s.setRestRitualPhase);
   const extendSessionMinutes = useAppStore((s) => s.extendSessionMinutes);
-  const finishRestRitual = useAppStore((s) => s.finishRestRitual);
 
+  const [confirmedSleep, setConfirmedSleep] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const holdStartRef = useRef<number | null>(null);
+  const holdStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -27,17 +29,39 @@ export function SolarRechargeModal() {
     };
   }, []);
 
+  useEffect(() => {
+    if (phase !== 'sleeping') {
+      setConfirmedSleep(false);
+    }
+    if (phase === 'warning') {
+      void audioEngine.playOrbiVoice('map_soft_warning', 'thinking', undefined, {
+        skipChirp: true,
+      });
+    } else if (phase === 'choose_discovery') {
+      void audioEngine.playOrbiVoice('map_recharge_choose', 'happy', undefined, {
+        skipChirp: true,
+      });
+    } else if (phase === 'sleeping') {
+      void audioEngine.playOrbiVoice('map_recharge_sleep', 'sleeping', undefined, {
+        skipChirp: true,
+      });
+    }
+  }, [phase]);
+
   function startHold(e: ReactPointerEvent<HTMLButtonElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
     holdStartRef.current = performance.now();
+    holdStartPosRef.current = { x: e.clientX, y: e.clientY };
     const tick = (now: number) => {
       if (holdStartRef.current === null) return;
       const pct = Math.min(1, (now - holdStartRef.current) / DAD_HOLD_MS);
       setHoldProgress(pct);
       if (pct >= 1) {
         holdStartRef.current = null;
+        holdStartPosRef.current = null;
         rafRef.current = null;
         setHoldProgress(0);
+        setConfirmedSleep(false);
         audioEngine.unlock();
         audioEngine.playSfx('ui_tap');
         extendSessionMinutes(5);
@@ -48,12 +72,24 @@ export function SolarRechargeModal() {
     rafRef.current = requestAnimationFrame(tick);
   }
 
+  function handleHoldMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (!holdStartPosRef.current) return;
+    const dist = Math.hypot(
+      e.clientX - holdStartPosRef.current.x,
+      e.clientY - holdStartPosRef.current.y
+    );
+    if (dist > HOLD_MOVE_CANCEL_PX) {
+      cancelHold();
+    }
+  }
+
   function cancelHold() {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     holdStartRef.current = null;
+    holdStartPosRef.current = null;
     setHoldProgress(0);
   }
 
@@ -72,7 +108,7 @@ export function SolarRechargeModal() {
 
   return (
     <AnimatePresence>
-      {/* Step 1: Non-blocking warm amber pill at top-center */}
+      {/* Step 1: Non-blocking warm amber pill safely below TopBar */}
       {phase === 'warning' && (
         <motion.div
           key="recharge-warning"
@@ -80,20 +116,23 @@ export function SolarRechargeModal() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -20 }}
           transition={{ duration: 0.3 }}
-          className="pointer-events-auto fixed top-5 left-1/2 z-[65] -translate-x-1/2"
-          style={{ top: 'max(20px, env(safe-area-inset-top))' }}
+          className="pointer-events-auto fixed left-1/2 z-[65] -translate-x-1/2"
+          style={{ top: 'max(84px, calc(env(safe-area-inset-top) + 64px))' }}
         >
           <button
             type="button"
             onClick={() => {
               audioEngine.playSfx('ui_tap');
-              setRestRitualPhase('choose_discovery');
+              setRestRitualPhase('inactive');
             }}
             className="flex min-h-[52px] cursor-pointer items-center gap-3 rounded-full border border-[#FFE1A6]/70 bg-[#F5A623] px-5 py-2 text-[15px] font-bold text-[#131926] shadow-[0_8px_24px_rgba(245,166,35,0.4)]"
           >
             <Sun size={20} className="shrink-0" />
             <span>
               Осталось пару минут до солнечной подзарядки — спокойно закончим опыт!
+            </span>
+            <span className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full bg-[#131926]/14">
+              <X size={16} />
             </span>
           </button>
         </motion.div>
@@ -187,29 +226,39 @@ export function SolarRechargeModal() {
             </div>
 
             <p className="font-display text-[24px] font-bold leading-snug text-[#F4F7FC]">
-              Всё сохранено. Мне пора на солнечную подзарядку, а твоим глазам — на настоящий мир.
-              До встречи!
+              {confirmedSleep
+                ? 'Орби спит · можно закрыть iPad'
+                : 'Всё сохранено. Мне пора на солнечную подзарядку, а твоим глазам — на настоящий мир. До встречи!'}
             </p>
 
             <div className="flex flex-col items-center gap-4 pt-2">
-              <CockpitButton
-                variant="secondary"
-                size="lg"
-                onClick={finishRestRitual}
-                className="min-w-[230px]"
-              >
-                Пора отдыхать
-              </CockpitButton>
+              {confirmedSleep ? (
+                <div className="cockpit-tile rounded-full px-5 py-2.5 text-[15px] font-bold text-[#2EE6A6]">
+                  Спокойного отдыха, Капитан!
+                </div>
+              ) : (
+                <CockpitButton
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => {
+                    audioEngine.playSfx('ui_tap');
+                    setConfirmedSleep(true);
+                  }}
+                  className="min-w-[230px]"
+                >
+                  Пора отдыхать
+                </CockpitButton>
+              )}
 
               {/* Quiet Dad hold (+5 мин, 2 seconds) */}
               <button
                 type="button"
                 onPointerDown={startHold}
+                onPointerMove={handleHoldMove}
                 onPointerUp={cancelHold}
                 onPointerCancel={cancelHold}
-                onPointerLeave={cancelHold}
                 onContextMenu={(e) => e.preventDefault()}
-                className="relative min-h-[48px] min-w-[180px] cursor-pointer overflow-hidden rounded-full px-5 text-[13px] font-semibold text-[#8FA2C4] transition-colors hover:text-[#B8C6E0]"
+                className="relative min-h-[48px] min-w-[200px] cursor-pointer overflow-hidden rounded-full px-5 text-[13px] font-semibold text-[#8FA2C4] transition-colors hover:text-[#B8C6E0]"
                 style={{ touchAction: 'none' }}
               >
                 <span

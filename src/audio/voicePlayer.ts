@@ -34,6 +34,7 @@ let mediaUnlocked = false;
 let currentPlaying = false;
 let currentKey: string | null = null;
 let targetVolume = 0.9;
+let targetMuted = false;
 
 const stateListeners = new Set<VoiceStateListener>();
 
@@ -170,12 +171,18 @@ export function setVoiceVolume(volume: number): void {
   }
 }
 
+export function setVoiceMuted(muted: boolean): void {
+  targetMuted = muted;
+  if (audioEl) {
+    audioEl.muted = muted;
+  }
+}
+
 /**
- * Smoothly fade out and stop the current voice clip (~55ms) so there are no pops.
+ * Stop the current voice clip cleanly without breaking iPadOS Safari user-gesture stack.
  */
 export function stopVoice(): void {
   activeToken += 1;
-  const stopToken = activeToken;
   clearFadeTimer();
 
   const el = audioEl;
@@ -183,85 +190,23 @@ export function stopVoice(): void {
   activeOnEnded = null;
   activeOnError = null;
 
-  if (!el || el.paused) {
-    if (el) {
-      el.onended = null;
-      el.onerror = null;
-    }
+  if (!el) {
     revokeCurrentUrl();
     emitVoiceState(false, null);
     endedCb?.();
     return;
   }
 
-  const startVol = el.volume;
-  const steps = 4;
-  const stepMs = 14;
-  let step = 0;
-
-  activeFadeTimer = window.setInterval(() => {
-    if (stopToken !== activeToken) {
-      clearFadeTimer();
-      return;
-    }
-    step += 1;
-    el.volume = Math.max(0, startVol * (1 - step / steps));
-    if (step >= steps) {
-      clearFadeTimer();
-      resetElement(el);
-      el.volume = targetVolume;
-      emitVoiceState(false, null);
-      endedCb?.();
-    }
-  }, stepMs);
-}
-
-/**
- * Quick non-blocking micro-fade before switching to a new clip so there are no clicks or overlaps.
- */
-function fadeOutBeforeSwitch(el: InlineAudioElement, expectedToken: number): Promise<void> {
-  if (el.paused || el.ended || el.volume <= 0.01) {
-    try {
-      el.pause();
-      el.currentTime = 0;
-    } catch {
-      // Ignore reset errors.
-    }
-    return Promise.resolve();
-  }
-
-  return new Promise((resolve) => {
-    const startVol = el.volume;
-    const steps = 2;
-    const stepMs = 12;
-    let step = 0;
-
-    clearFadeTimer();
-    activeFadeTimer = window.setInterval(() => {
-      if (expectedToken !== activeToken) {
-        clearFadeTimer();
-        resolve();
-        return;
-      }
-      step += 1;
-      el.volume = Math.max(0, startVol * (1 - step / steps));
-      if (step >= steps) {
-        clearFadeTimer();
-        try {
-          el.pause();
-          el.currentTime = 0;
-        } catch {
-          // Ignore reset errors.
-        }
-        resolve();
-      }
-    }, stepMs);
-  });
+  resetElement(el);
+  el.volume = targetVolume;
+  el.muted = targetMuted;
+  emitVoiceState(false, null);
+  endedCb?.();
 }
 
 /**
  * Play a Blob or URL string through the single shared voice element.
- * Smoothly fades/stops any previously playing clip before starting the new one.
+ * Stops any previously playing clip synchronously so iPadOS Safari keeps user-gesture activation.
  */
 export async function playBlobOrUrl(
   source: Blob | string,
@@ -294,10 +239,20 @@ export async function playBlobOrUrl(
   const key = options?.key ?? (typeof source === 'string' ? source : 'blob');
   targetVolume = clamp01(volume);
 
-  if (!el.paused && !el.ended) {
-    await fadeOutBeforeSwitch(el, playToken);
-    if (playToken !== activeToken) {
-      return false;
+  const isSilentUnlock =
+    typeof el.src === 'string' && el.src.startsWith('data:audio/wav;base64,UklGRig');
+  if (!el.paused && !el.ended && mediaUnlocked && !isSilentUnlock) {
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch {
+      // Ignore reset errors.
+    }
+  } else if (isSilentUnlock) {
+    try {
+      el.pause();
+    } catch {
+      // Ignore pause error on unlock WAV.
     }
   }
 
@@ -331,7 +286,7 @@ export async function playBlobOrUrl(
 
   el.onended = () => finish(false);
   el.onerror = () => finish(true);
-  el.muted = false;
+  el.muted = targetMuted;
   el.volume = targetVolume;
   el.src = srcUrl;
 

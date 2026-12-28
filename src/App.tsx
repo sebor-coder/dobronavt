@@ -17,6 +17,7 @@ import { getCelestialBody } from '@/data/celestial';
 import { SpaceCanvas } from '@/engine/SpaceCanvas';
 import { SolarMapScene } from '@/engine/SolarMapScene';
 import { ObjectInspectScene, requestInspectZoom } from '@/engine/ObjectInspectScene';
+import { resetMarsLiveTelemetry } from '@/labs/mars/MarsLabScene';
 import { getMiniLabModule } from '@/labs/registry';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps, MiniLabRuntimeApi, MiniLabSceneProps } from '@/types';
@@ -97,10 +98,77 @@ function useReducedMotionPreference(): boolean {
   return sysReduced;
 }
 
+// Module-level deduplicator so remounting OrbiWidget across view switches NEVER replays old speech!
+let lastSpokenBubbleId: string | null = null;
+
+function OrbiAudioCoordinator() {
+  const orbiBubble = useAppStore((s) => s.orbiBubble);
+  const activeView = useAppStore((s) => s.activeView);
+  const isFactOverlayOpen = useAppStore((s) => s.isFactOverlayOpen);
+  const parentalGateOpen = useAppStore((s) => s.parentalGateOpen);
+  const isPortrait = useAppStore((s) => s.isPortrait);
+  const restRitualPhase = useAppStore((s) => s.restRitualPhase);
+
+  const prevViewRef = useRef(activeView);
+
+  useEffect(() => {
+    const viewChanged = prevViewRef.current !== activeView;
+    prevViewRef.current = activeView;
+
+    const blocked =
+      isPortrait ||
+      parentalGateOpen ||
+      activeView === 'parent' ||
+      restRitualPhase === 'choose_discovery' ||
+      restRitualPhase === 'sleeping';
+
+    if (blocked) {
+      audioEngine.stopVoice();
+      return;
+    }
+
+    if (viewChanged && !orbiBubble && !isFactOverlayOpen) {
+      audioEngine.stopVoice();
+    }
+  }, [activeView, isPortrait, parentalGateOpen, restRitualPhase, orbiBubble, isFactOverlayOpen]);
+
+  useEffect(() => {
+    if (!orbiBubble) return;
+    if (lastSpokenBubbleId === orbiBubble.id) return;
+
+    const blocked =
+      isFactOverlayOpen ||
+      isPortrait ||
+      parentalGateOpen ||
+      activeView === 'parent' ||
+      restRitualPhase === 'choose_discovery' ||
+      restRitualPhase === 'sleeping';
+    if (blocked) return;
+
+    if (orbiBubble.voiceId) {
+      lastSpokenBubbleId = orbiBubble.id;
+      const useChirp = orbiBubble.mood === 'happy' || orbiBubble.mood === 'amazed';
+      void audioEngine.playOrbiVoice(orbiBubble.voiceId, orbiBubble.mood, undefined, {
+        manual: false,
+        skipChirp: !useChirp,
+      });
+      return;
+    }
+
+    if (orbiBubble.audioUrl) {
+      lastSpokenBubbleId = orbiBubble.id;
+      void audioEngine.playOrbiVoiceByUrl(orbiBubble.audioUrl, orbiBubble.id);
+    }
+  }, [orbiBubble, isFactOverlayOpen, isPortrait, parentalGateOpen, activeView, restRitualPhase]);
+
+  return null;
+}
+
 export function App() {
   const activeView = useAppStore((s) => s.activeView);
   const selectedBodyId = useAppStore((s) => s.selectedBodyId);
   const isFactOverlayOpen = useAppStore((s) => s.isFactOverlayOpen);
+  const factOverlayTabIndex = useAppStore((s) => s.factOverlayTabIndex);
   const isCutawayOpen = useAppStore((s) => s.isCutawayOpen);
   const isPortrait = useAppStore((s) => s.isPortrait);
   const captainName = useAppStore((s) => s.profile.captainName) || 'Исследователь';
@@ -112,6 +180,9 @@ export function App() {
   const sessionBonusMs = useAppStore((s) => s.sessionBonusMs);
   const activityBusy = useAppStore((s) => s.activityBusy);
   const swUpdateReady = useAppStore((s) => s.swUpdateReady);
+  const rewardQueueLength = useAppStore((s) => s.rewardQueue.length);
+  const parentalGateOpen = useAppStore((s) => s.parentalGateOpen);
+  const labResetEpoch = useAppStore((s) => s.labResetEpoch);
 
   const goToMap = useAppStore((s) => s.goToMap);
   const openObject = useAppStore((s) => s.openObject);
@@ -143,6 +214,66 @@ export function App() {
     },
     [selectedBodyId, activeLabModule]
   );
+
+  // Reset all labStates & live rover telemetry on full reset or backup import
+  const lastResetEpochRef = useRef(labResetEpoch);
+  useEffect(() => {
+    if (lastResetEpochRef.current === labResetEpoch) return;
+    lastResetEpochRef.current = labResetEpoch;
+    setLabStates({});
+    resetMarsLiveTelemetry();
+  }, [labResetEpoch]);
+
+  // Clear transient in-flight flags when leaving any lab (prevents Earth softlock & Moon ghost runs!)
+  const prevViewRef = useRef(activeView);
+  const prevBodyRef = useRef(selectedBodyId);
+  useEffect(() => {
+    const wasLab = prevViewRef.current === 'lab';
+    const leftLab = wasLab && (activeView !== 'lab' || prevBodyRef.current !== selectedBodyId);
+    if (leftLab && prevBodyRef.current) {
+      const exitedBodyId = prevBodyRef.current;
+      useAppStore.getState().setActivityBusy(false);
+      setLabStates((prev) => {
+        const cur = prev[exitedBodyId];
+        if (!cur) return prev;
+        if (exitedBodyId === 'earth-iss') {
+          return {
+            ...prev,
+            [exitedBodyId]: {
+              ...cur,
+              phase: 'build',
+              lastOutcome: null,
+              lastWhatIfFlags: [],
+            },
+          };
+        }
+        if (exitedBodyId === 'moon') {
+          return {
+            ...prev,
+            [exitedBodyId]: {
+              ...cur,
+              dropRunning: false,
+              dropDone: false,
+              jumpRunning: false,
+              probeRunning: false,
+            },
+          };
+        }
+        if (exitedBodyId === 'mars') {
+          return {
+            ...prev,
+            [exitedBodyId]: {
+              ...cur,
+              pendingAction: null,
+            },
+          };
+        }
+        return prev;
+      });
+    }
+    prevViewRef.current = activeView;
+    prevBodyRef.current = selectedBodyId;
+  }, [activeView, selectedBodyId]);
 
   const currentLabState = useMemo(() => {
     if (!selectedBodyId) return {};
@@ -193,7 +324,7 @@ export function App() {
           branch: body.primaryBranch,
           secondaryBranch: body.secondaryBranch,
         }),
-      awardStamp: (stampId) => useAppStore.getState().awardStamp(body.id, stampId),
+      awardStamp: (stampId, opts) => useAppStore.getState().awardStamp(body.id, stampId, opts),
       unlockFactCard: (cardId) => useAppStore.getState().unlockFactCard(body.id, cardId),
       updateRecord: (recordKey, value, mode) =>
         useAppStore.getState().updateRecord(body.id, recordKey, value, mode),
@@ -221,16 +352,18 @@ export function App() {
       const target = e.target as HTMLElement | null;
       if (target?.closest('.scroll-region')) return;
       if (target?.closest('.canvas-layer') || target?.closest('.game-slider')) return;
-      if (e.touches.length > 1) e.preventDefault();
+      if (target?.closest('input, textarea, select')) return;
+      e.preventDefault();
     };
     document.addEventListener('touchmove', preventBounceMove, { passive: false });
 
+    const mq = window.matchMedia?.('(orientation: portrait)');
     const checkOrientation = () => {
-      const mq = window.matchMedia?.('(orientation: portrait)');
       const portrait = mq ? mq.matches : window.innerHeight > window.innerWidth;
       setPortrait(portrait);
     };
     checkOrientation();
+    mq?.addEventListener('change', checkOrientation);
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
 
@@ -251,6 +384,7 @@ export function App() {
       document.removeEventListener('gesturechange', preventGesture);
       document.removeEventListener('gestureend', preventGesture);
       document.removeEventListener('touchmove', preventBounceMove);
+      mq?.removeEventListener('change', checkOrientation);
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -284,7 +418,14 @@ export function App() {
 
     const timer = window.setInterval(() => {
       const state = useAppStore.getState();
-      if (state.activityBusy || state.activeView === 'parent' || state.activeView === 'onboarding') {
+      if (
+        state.activityBusy ||
+        state.isPortrait ||
+        state.isFactOverlayOpen ||
+        state.rewardQueue.length > 0 ||
+        state.activeView === 'parent' ||
+        state.activeView === 'onboarding'
+      ) {
         return;
       }
       const elapsed = Date.now() - sessionStartedAt;
@@ -292,6 +433,7 @@ export function App() {
       const warnMs = Math.max(60_000, limitMs - 2 * 60_000);
 
       if (elapsed >= limitMs && state.restRitualPhase !== 'choose_discovery') {
+        audioEngine.stopVoice();
         setRestRitualPhase('choose_discovery');
       } else if (elapsed >= warnMs && !restWarningShown && state.restRitualPhase === 'inactive') {
         markRestWarningShown();
@@ -311,12 +453,20 @@ export function App() {
     markRestWarningShown,
   ]);
 
-  // Apply deferred Service Worker update calmly only when sitting on Map
+  // Apply deferred Service Worker update calmly ONLY when idle on Map with zero modals/speech
   useEffect(() => {
-    if (swUpdateReady && activeView === 'map' && !activityBusy) {
+    if (
+      swUpdateReady &&
+      activeView === 'map' &&
+      !activityBusy &&
+      !parentalGateOpen &&
+      rewardQueueLength === 0 &&
+      restRitualPhase === 'inactive' &&
+      !audioEngine.isOrbiSpeaking()
+    ) {
       window.location.reload();
     }
-  }, [swUpdateReady, activeView, activityBusy]);
+  }, [swUpdateReady, activeView, activityBusy, parentalGateOpen, rewardQueueLength, restRitualPhase]);
 
   const paused = isPortrait || activeView === 'parent';
   const showSolarMap =
@@ -329,6 +479,9 @@ export function App() {
   return (
     <AppErrorBoundary>
       <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
+        {/* Global non-repeating Orbi audio coordinator */}
+        <OrbiAudioCoordinator />
+
         {/* Single shared WebGL Canvas for the entire app */}
         <SpaceCanvas className="canvas-layer fixed inset-0 h-full w-full select-none">
           <SolarMapScene paused={paused || !showSolarMap} visible={showSolarMap} />
@@ -362,10 +515,20 @@ export function App() {
 
         {(activeView === 'object' || activeView === 'lab') &&
           selectedBody &&
-          isFactOverlayOpen && <FactCardOverlay body={selectedBody} />}
+          isFactOverlayOpen && (
+            <FactCardOverlay body={selectedBody} initialTabIndex={factOverlayTabIndex} />
+          )}
 
         {activeView === 'lab' && activeLazyLab && labApi && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+                <div className="cockpit-tile rounded-full px-5 py-2.5 font-display text-[16px] font-bold text-[#DCE8FA]">
+                  Готовим лабораторию...
+                </div>
+              </div>
+            }
+          >
             <activeLazyLab.Hud
               api={labApi}
               labState={currentLabState}

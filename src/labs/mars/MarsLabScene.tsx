@@ -29,6 +29,13 @@ export const marsLiveTelemetry = {
   nearbySpotId: null as MarsSpotId | null,
 };
 
+export function resetMarsLiveTelemetry(): void {
+  marsLiveTelemetry.x = -1.15;
+  marsLiveTelemetry.z = 2.35;
+  marsLiveTelemetry.heading = 0;
+  marsLiveTelemetry.nearbySpotId = null;
+}
+
 // Module-level scratch objects (ZERO allocations in useFrame)
 const SCRATCH_FOG_COLOR = new THREE.Color();
 const CLEAR_FOG_COLOR = new THREE.Color('#CC8E70');
@@ -46,7 +53,7 @@ const SCRATCH_BEAM_DIR = new THREE.Vector3();
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 
 const TERRAIN_SIZE = 18;
-const TRACK_TEX_SIZE = 512;
+const TRACK_TEX_SIZE = 1024;
 const DUST_COUNT = 420;
 
 const SKY_VERT = /* glsl */ `
@@ -89,8 +96,8 @@ function paintMarsBaseTexture(ctx: CanvasRenderingContext2D): void {
   for (let i = 0; i < 65; i++) {
     const cx = rng() * w;
     const cy = rng() * h;
-    const r = 24 + rng() * 68;
-    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+    const r = 48 + rng() * 136;
+    const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, r);
     const lighter = rng() > 0.45;
     grad.addColorStop(0, lighter ? 'rgba(222, 138, 98, 0.22)' : 'rgba(138, 66, 42, 0.18)');
     grad.addColorStop(1, 'rgba(196, 104, 70, 0)');
@@ -100,26 +107,26 @@ function paintMarsBaseTexture(ctx: CanvasRenderingContext2D): void {
     ctx.fill();
   }
 
-  // Pale clay ancient river channel curving across crater center
-  for (let py = 0; py < h; py += 2) {
+  // Pale clay ancient river channel curving across crater center (1px step — zero horizontal banding)
+  for (let py = 0; py < h; py += 1) {
     const worldZ = (py / h - 0.5) * TERRAIN_SIZE;
     const riverX = getRiverCenterX(worldZ);
     const px = ((riverX / TERRAIN_SIZE) + 0.5) * w;
-    const grad = ctx.createLinearGradient(px - 56, py, px + 56, py);
+    const grad = ctx.createLinearGradient(px - 112, py, px + 112, py);
     grad.addColorStop(0, 'rgba(218, 184, 152, 0)');
     grad.addColorStop(0.28, 'rgba(218, 184, 152, 0.56)');
     grad.addColorStop(0.5, 'rgba(232, 204, 174, 0.72)');
     grad.addColorStop(0.72, 'rgba(218, 184, 152, 0.56)');
     grad.addColorStop(1, 'rgba(218, 184, 152, 0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(px - 56, py, 112, 3);
+    ctx.fillRect(px - 112, py, 224, 2);
   }
 
   // Fine mineral grain speckles
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 1300; i++) {
     const x = rng() * w;
     const y = rng() * h;
-    const s = 1 + rng() * 2.2;
+    const s = 1.5 + rng() * 3.5;
     ctx.fillStyle = rng() > 0.5 ? 'rgba(242, 198, 165, 0.25)' : 'rgba(110, 52, 36, 0.22)';
     ctx.fillRect(x, y, s, s);
   }
@@ -149,6 +156,15 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const lastBusyRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      apiRef.current.setActivityBusy(false);
+    };
+  }, []);
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const roverGroupRef = useRef<THREE.Group | null>(null);
@@ -257,7 +273,9 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       const line = getOrbiLine('mars_rock_rust');
       api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'clay_pebble') {
+      api.awardStamp('mars_core', { delayMs: 1350 });
       api.unlockFactCard('mars_f2');
+      api.addDailyDiscovery('Найдена речная глина в кратере Езеро', 'compass');
       useAppStore.getState().recordWhatIf('mars', 'rust_vs_clay');
       const line = getOrbiLine('mars_water_found');
       api.sayOrbi(line.text, line.mood, line.id);
@@ -266,7 +284,7 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       const line = getOrbiLine('mars_drill_basalt');
       api.sayOrbi(line.text, line.mood, line.id);
     } else if (spot.id === 'ancient_ice') {
-      api.awardStamp('mars_core');
+      api.awardStamp('mars_core', { delayMs: 1350 });
       api.unlockFactCard('mars_f3');
       api.updateRecord('iceFound', 1, 'set');
       api.addDailyDiscovery('Найден древний лёд в кратере Езеро', 'compass');
@@ -277,8 +295,8 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       api.sayOrbi(line.text, line.mood, line.id);
     }
 
-    if (scanned.length >= 3) {
-      api.awardStamp('mars_b1');
+    if (scanned.length >= 4) {
+      api.awardStamp('mars_b1', { delayMs: 1350 });
     }
   };
   const triggerSpotAnalysisRef = useRef(triggerSpotAnalysis);
@@ -337,6 +355,7 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
     }
     const trackTex = new THREE.CanvasTexture(trackCanvas);
     trackTex.colorSpace = THREE.SRGBColorSpace;
+    trackTex.anisotropy = 4;
     trackTex.needsUpdate = true;
 
     const terrainGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 48, 48);
@@ -552,7 +571,7 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
       const px = (wx / TERRAIN_SIZE + 0.5) * TRACK_TEX_SIZE;
       const py = (wz / TERRAIN_SIZE + 0.5) * TRACK_TEX_SIZE;
       ctx.beginPath();
-      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
     sceneResources.trackTex.needsUpdate = true;
@@ -560,6 +579,7 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
 
   // Ground tap sets pulsing green beacon and smoothly drives rover there
   const handleGroundTap = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 8) return;
     e.stopPropagation();
     const cur = stateRef.current;
     if (cur.isSleeping) {
@@ -578,6 +598,7 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
   };
 
   const handleSpotTap = (spot: MarsDiscoverySpot) => (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 8) return;
     e.stopPropagation();
     const cur = stateRef.current;
     if (cur.isSleeping) {
@@ -801,6 +822,13 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
     marsLiveTelemetry.z = r.z;
     marsLiveTelemetry.heading = r.heading;
     marsLiveTelemetry.nearbySpotId = nearestId;
+
+    // Keep Solar Recharge paused while rover is driving or scanning
+    const isBusy = r.movingToTarget || r.laserTimer > 0 || r.radarTimer > 0;
+    if (isBusy !== lastBusyRef.current) {
+      lastBusyRef.current = isBusy;
+      apiRef.current.setActivityBusy(isBusy);
+    }
   });
 
   return (

@@ -642,41 +642,34 @@ export function playSfxById(ctx: AudioContext, dest: AudioNode, sfxId: string): 
     }
 
     case 'stamp_hit': {
-      // Soft tactile stamp thud + paper brush + bright star chime
-      scheduleTone(ctx, dest, {
-        wave: 'sine',
-        freq: 135,
-        endFreq: 56,
-        duration: 0.15,
-        attack: 0.006,
-        release: 0.11,
-        gain: 0.28,
-      });
-      scheduleNoise(ctx, dest, {
-        duration: 0.08,
-        filterType: 'lowpass',
-        freq: 950,
-        attack: 0.008,
-        gain: 0.07,
-      });
+      // Gentle warm chime for non-blocking reward pill (never drowns Orbi speech)
       scheduleTone(ctx, dest, {
         wave: 'triangle',
+        freq: 783.99,
+        startOffset: 0,
+        duration: 0.18,
+        attack: 0.01,
+        release: 0.12,
+        gain: 0.11,
+        lowpassHz: 2600,
+      });
+      scheduleTone(ctx, dest, {
+        wave: 'sine',
         freq: 1046.5,
-        startOffset: 0.07,
-        duration: 0.28,
-        attack: 0.008,
-        release: 0.2,
-        gain: 0.14,
-        lowpassHz: 3200,
+        startOffset: 0.065,
+        duration: 0.24,
+        attack: 0.01,
+        release: 0.18,
+        gain: 0.1,
       });
       scheduleTone(ctx, dest, {
         wave: 'sine',
         freq: 1318.5,
         startOffset: 0.13,
-        duration: 0.3,
-        attack: 0.008,
-        release: 0.22,
-        gain: 0.12,
+        duration: 0.28,
+        attack: 0.01,
+        release: 0.21,
+        gain: 0.085,
       });
       break;
     }

@@ -57,6 +57,9 @@ export interface PlanetRendererProps {
   sunWorldPos?: [number, number, number];
 }
 
+const ISS_BEACON_CYAN = new THREE.Color('#4FD8F7');
+const ISS_BEACON_GOLD = new THREE.Color('#FFB534');
+
 /**
  * Tiny friendly ISS orbital station prop (core module + truss + solar arrays).
  * Strictly zero weapon shapes — warm research outpost aesthetic.
@@ -120,7 +123,9 @@ function IssOrbitalProp({ earthRadius, paused = false }: { earthRadius: number; 
       orbitRef.current.rotation.y = -tRef.current;
     }
     if (beaconRef.current) {
-      beaconRef.current.color.set(Math.sin(tRef.current * 6) > 0.2 ? '#4FD8F7' : '#FFB534');
+      beaconRef.current.color.copy(
+        Math.sin(tRef.current * 6) > 0.2 ? ISS_BEACON_CYAN : ISS_BEACON_GOLD
+      );
     }
   });
 

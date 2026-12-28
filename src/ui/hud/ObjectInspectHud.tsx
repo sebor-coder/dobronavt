@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Layers, Minus, MoveHorizontal, Plus, X } from 'lucide-react';
+import { Layers, Minus, Plus, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
 import { getOrbiLine } from '@/data/orbiScripts';
@@ -19,7 +19,8 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
   const isCutawayOpen = useAppStore((s) => s.isCutawayOpen);
   const selectedLayerId = useAppStore((s) => s.selectedLayerId);
   const isFactOverlayOpen = useAppStore((s) => s.isFactOverlayOpen);
-  const hasRotated = useAppStore((s) => Boolean(s.hasRotatedPlanet[body.id]));
+  const earnedStampIds = useAppStore((s) => s.logbook[body.id]?.earnedStampIds ?? []);
+  const coreDone = earnedStampIds.includes(`${body.id}_core`);
 
   const setCutawayOpen = useAppStore((s) => s.setCutawayOpen);
   const selectLayer = useAppStore((s) => s.selectLayer);
@@ -30,6 +31,7 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
 
   const activeLayer = body.cutawayLayers.find((l) => l.id === selectedLayerId);
   const lastSpokenLayerRef = useRef<string | null>(null);
+  const suppressNextAutoLayerVoiceRef = useRef(false);
 
   // Speak layer name & simple summary whenever a layer is selected (from drawer OR direct 3D tap)
   useEffect(() => {
@@ -40,11 +42,16 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
     if (lastSpokenLayerRef.current === selectedLayerId) return;
     lastSpokenLayerRef.current = selectedLayerId;
 
+    if (suppressNextAutoLayerVoiceRef.current) {
+      suppressNextAutoLayerVoiceRef.current = false;
+      return;
+    }
+
     const layer = body.cutawayLayers.find((l) => l.id === selectedLayerId);
     if (!layer) return;
 
     if (body.id === 'sun' && layer.id === 'solar_core') {
-      awardStamp(body.id, 'sun_b1');
+      awardStamp(body.id, 'sun_b1', { delayMs: 900 });
       unlockFactCard(body.id, 'sun_f1');
       recordWhatIf('sun', 'core_temp');
       const line = getOrbiLine('sun_core_found');
@@ -61,9 +68,12 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
     setCutawayOpen(next);
     if (next) {
       if (!selectedLayerId && body.cutawayLayers[0]) {
-        // Select outer layer immediately so the 3D highlight pops right away
+        // Highlight outer layer visually immediately, without cutting off active hook speech!
+        if (audioEngine.isOrbiSpeaking()) {
+          suppressNextAutoLayerVoiceRef.current = true;
+        }
         selectLayer(body.cutawayLayers[0].id, body.id);
-      } else {
+      } else if (!audioEngine.isOrbiSpeaking()) {
         sayOrbi(
           'Смотри, что внутри! Нажимай на слои справа — каждый подсветится!',
           'curious',
@@ -86,40 +96,26 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
         />
         {!isFactOverlayOpen && (
           <MissionBanner
+            done={coreDone && !isCutawayOpen}
             text={
               isCutawayOpen
                 ? 'Нажимай на слои справа или прямо на разрез — каждый подсветится!'
-                : body.id === 'sun'
-                  ? 'Покрути Солнце, нажми «Разрезать» или кнопку «Где жить Земле?» внизу!'
-                  : body.id === 'earth-iss'
-                    ? 'Покрути Землю, нажми «Разрезать» или «Запуск ракеты» внизу!'
-                    : body.id === 'moon'
-                      ? 'Покрути Луну, нажми «Разрезать» или «Опыт на Луне» внизу!'
-                      : 'Покрути Марс, нажми «Разрезать» или «Марсоход» внизу!'
+                : coreDone
+                  ? 'Миссия выполнена! Можно ещё покрутить планету или нажать «Разрезать».'
+                  : body.id === 'sun'
+                    ? 'Покрути пальцем, нажми «Разрезать» или «Где жить Земле?» внизу!'
+                    : body.id === 'earth-iss'
+                      ? 'Покрути пальцем, нажми «Разрезать» или «Запуск ракеты» внизу!'
+                      : body.id === 'moon'
+                        ? 'Покрути пальцем, нажми «Разрезать» или «Опыт на Луне» внизу!'
+                        : 'Покрути пальцем, нажми «Разрезать» или «Марсоход» внизу!'
             }
           />
         )}
       </div>
 
-      {/* Middle area: Rotate hint (top-center) + Cutaway Drawer + Right compact vertical tool strip */}
-      <div className="relative flex flex-1 items-center justify-between gap-3 py-2">
-        {/* Gesture affordance chip — tucked cleanly under the banner, disappears once rotated */}
-        <div className="flex flex-1 items-start justify-center self-start pt-1">
-          <AnimatePresence>
-            {!hasRotated && !isFactOverlayOpen && !isCutawayOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.35 }}
-                className="cockpit-tile pointer-events-none inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-bold text-[#F4F7FC]"
-              >
-                <MoveHorizontal size={17} className="text-[#38D9F5]" />
-                <span>Проведи пальцем, чтобы покрутить</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+      {/* Middle area: open center + Cutaway Drawer + Right compact vertical tool strip */}
+      <div className="relative flex flex-1 items-center justify-end gap-3 py-2">
 
         {/* Right side: optional Cutaway drawer + compact vertical tool strip */}
         <div className="pointer-events-none flex items-center gap-3">
@@ -146,9 +142,9 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
                       audioEngine.playSfx('ui_tap');
                       setCutawayOpen(false);
                     }}
-                    className="flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-full bg-[#1B2847]/80 text-[#B8C6E0] hover:text-[#F4F7FC]"
+                    className="flex h-[48px] w-[48px] cursor-pointer items-center justify-center rounded-full bg-[#1B2847]/80 text-[#B8C6E0] hover:text-[#F4F7FC]"
                   >
-                    <X size={18} />
+                    <X size={20} />
                   </button>
                 </div>
 
@@ -184,7 +180,7 @@ export function ObjectInspectHud({ body, onZoomDelta }: ObjectInspectHudProps) {
                           </div>
                           {layer.metricLabel && (
                             <span
-                              className={`tabular-nums shrink-0 text-[11px] font-bold ${
+                              className={`tabular-nums shrink-0 text-[13px] font-bold ${
                                 isActive ? 'text-[#8BF9FF]' : 'text-[#B8C6E0]'
                               }`}
                             >

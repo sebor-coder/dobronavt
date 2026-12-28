@@ -14,8 +14,7 @@ import { getOrbiLine } from '@/data/orbiScripts';
 import { useAppStore } from '@/store/useAppStore';
 import type { MiniLabHudProps } from '@/types';
 import { CockpitButton, GlassPanel, MissionBanner } from '@/ui/components';
-import { TopBar } from '@/ui/hud/TopBar';
-import { WorldModeDock } from '@/ui/hud/WorldModeDock';
+import { LabProgressBadge, TopBar, WorldModeDock } from '@/ui/hud';
 import { OrbiWidget } from '@/ui/orbi/OrbiWidget';
 import { marsLiveTelemetry } from './MarsLabScene';
 import {
@@ -68,10 +67,19 @@ export function MarsLabHud({
   // Poll non-reactive telemetry gently so <Canvas> stays 100% isolated from HUD renders
   useEffect(() => {
     const id = window.setInterval(() => {
-      setRoverDot({
-        x: marsLiveTelemetry.x,
-        z: marsLiveTelemetry.z,
-        nearbySpotId: marsLiveTelemetry.nearbySpotId,
+      setRoverDot((prev) => {
+        if (
+          Math.abs(prev.x - marsLiveTelemetry.x) < 0.02 &&
+          Math.abs(prev.z - marsLiveTelemetry.z) < 0.02 &&
+          prev.nearbySpotId === marsLiveTelemetry.nearbySpotId
+        ) {
+          return prev;
+        }
+        return {
+          x: marsLiveTelemetry.x,
+          z: marsLiveTelemetry.z,
+          nearbySpotId: marsLiveTelemetry.nearbySpotId,
+        };
       });
     }, 180);
     return () => window.clearInterval(id);
@@ -80,6 +88,17 @@ export function MarsLabHud({
   // Gentle solar battery simulation (calm floor 22%, peaceful "сберегающий сон")
   useEffect(() => {
     const id = window.setInterval(() => {
+      const appState = useAppStore.getState();
+      if (
+        document.hidden ||
+        appState.isPortrait ||
+        appState.isFactOverlayOpen ||
+        appState.activeView !== 'lab' ||
+        appState.restRitualPhase !== 'inactive'
+      ) {
+        return;
+      }
+
       const cur = stateRef.current;
       if (cur.weather === 'storm') {
         const nextPct = Math.max(MARS_BATTERY_FLOOR, cur.batteryPct - 2.6);
@@ -91,7 +110,6 @@ export function MarsLabHud({
           };
           if (enterSleep && !cur.sleepAnnouncedOnce) {
             patch.sleepAnnouncedOnce = true;
-            api.awardStamp('mars_b2');
             const line = getOrbiLine('mars_rover_sleep');
             api.sayOrbi(line.text, line.mood, line.id);
           }
@@ -107,6 +125,7 @@ export function MarsLabHud({
           };
           if (wakeUp) {
             patch.sleepAnnouncedOnce = false;
+            api.awardStamp('mars_b2', { delayMs: 700 });
             const wakeLine = getOrbiLine('mars_wake');
             api.sayOrbi(wakeLine.text, wakeLine.mood, wakeLine.id);
           }
@@ -133,20 +152,56 @@ export function MarsLabHud({
       api.sayOrbi(line.text, line.mood, line.id);
     } else {
       patchLabState({ weather: 'clear' });
-      const line = getOrbiLine('mars_clear');
-      api.sayOrbi(line.text, line.mood, line.id);
+      // If rover is sleeping, wait silently so mars_wake plays cleanly without interruption
+      if (!state.isSleeping) {
+        const line = getOrbiLine('mars_clear');
+        api.sayOrbi(line.text, line.mood, line.id);
+      }
     }
   };
 
   const pickTargetSpot = (preferredTool: MarsToolKind): MarsSpotId => {
-    // 1. Prefer nearby unscanned spot
-    if (roverDot.nearbySpotId && !state.scannedSpotIds.includes(roverDot.nearbySpotId)) {
-      return roverDot.nearbySpotId;
-    }
-    // 2. Otherwise nearest unscanned spot matching the tool
     const unscanned = MARS_DISCOVERY_SPOTS.filter((s) => !state.scannedSpotIds.includes(s.id));
+
+    if (preferredTool === 'drill') {
+      // Water Radar ("РАДАР ВОДЫ") always guides Captain straight to ancient water / clay clues first!
+      const waterSpots = unscanned.filter(
+        (s) => s.id === 'ancient_ice' || s.id === 'clay_pebble'
+      );
+      const pool =
+        waterSpots.length > 0
+          ? waterSpots
+          : unscanned.filter((s) => s.bestTool === 'drill').length > 0
+            ? unscanned.filter((s) => s.bestTool === 'drill')
+            : unscanned;
+      if (pool.length > 0) {
+        let best = pool[0];
+        let bestD = Infinity;
+        for (const s of pool) {
+          const d = Math.hypot(s.x - roverDot.x, s.z - roverDot.z);
+          if (d < bestD) {
+            bestD = d;
+            best = s;
+          }
+        }
+        return best.id;
+      }
+      return 'ancient_ice';
+    }
+
+    // Laser prefers an unscanned nearby laser-spot first, then nearest matching unscanned spot
+    if (roverDot.nearbySpotId) {
+      const nearby = MARS_DISCOVERY_SPOTS.find((s) => s.id === roverDot.nearbySpotId);
+      if (
+        nearby &&
+        !state.scannedSpotIds.includes(nearby.id) &&
+        nearby.bestTool === 'laser'
+      ) {
+        return nearby.id;
+      }
+    }
     if (unscanned.length > 0) {
-      const matchingTool = unscanned.filter((s) => s.bestTool === preferredTool);
+      const matchingTool = unscanned.filter((s) => s.bestTool === 'laser');
       const pool = matchingTool.length > 0 ? matchingTool : unscanned;
       let best = pool[0];
       let bestD = Infinity;
@@ -159,7 +214,6 @@ export function MarsLabHud({
       }
       return best.id;
     }
-    // 3. All scanned: re-scan nearby or last scanned
     return roverDot.nearbySpotId ?? state.lastScannedSpotId ?? 'ancient_ice';
   };
 
@@ -186,10 +240,7 @@ export function MarsLabHud({
     api.sayOrbi(line.text, line.mood, line.id);
   };
 
-  const marsStars = ['mars_core', 'mars_b1', 'mars_b2'].filter((id) =>
-    earnedStamps.includes(id)
-  ).length;
-  const starSubtitle = `${'★'.repeat(marsStars)}${'☆'.repeat(3 - marsStars)} · Открытий: ${state.scannedSpotIds.length}/5`;
+  const hasCoreStamp = earnedStamps.includes('mars_core');
 
   const lastSpot = state.lastScannedSpotId
     ? MARS_DISCOVERY_SPOTS.find((s) => s.id === state.lastScannedSpotId) ?? null
@@ -200,41 +251,42 @@ export function MarsLabHud({
   const batteryColor = state.isSleeping ? '#FFD166' : isStorm ? '#FFB36B' : '#2EE6A6';
 
   return (
-    <div
-      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-5"
-      style={{
-        paddingTop: 'max(16px, env(safe-area-inset-top))',
-        paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(16px, env(safe-area-inset-left))',
-        paddingRight: 'max(16px, env(safe-area-inset-right))',
-      }}
-    >
-      {/* Top Row: TopBar */}
-      <div className="flex flex-col gap-2.5">
-        <TopBar
-          mode="lab"
-          title="Кратер Езеро"
-          subtitle={starSubtitle}
-          backLabel="В космос"
-          onBack={onExitToMap}
-          showGear={false}
-        />
+    <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+      {/* Unified Header: Row 1 TopBar + LabProgressBadge, Row 2 WorldModeDock, Row 3 MissionBanner */}
+      <div className="flex flex-col gap-2">
+        {/* Row 1 */}
+        <div className="flex items-center justify-between gap-2">
+          <TopBar
+            mode="lab"
+            title="Кратер Езеро"
+            backLabel="В космос"
+            onBack={onExitToMap}
+            showGear={false}
+          />
+          <LabProgressBadge body={MARS_SPEC} />
+        </div>
 
+        {/* Row 2: Always-visible unified compact WorldModeDock */}
+        <div className="flex items-center justify-end gap-2">
+          <WorldModeDock body={MARS_SPEC} activeMode="lab" compact />
+        </div>
+
+        {/* Row 3: MissionBanner strictly below WorldModeDock */}
         <MissionBanner
-          done={state.scannedSpotIds.length >= 3}
+          done={hasCoreStamp}
           text={
-            state.scannedSpotIds.length >= 3
-              ? 'Отлично! Ты изучил камни Марса! Поищи ещё или проверь кнопку «Буря»!'
-              : `Нажми на светящийся камень на грунте, а потом жми «ЛАЗЕР» (${state.scannedSpotIds.length}/3)`
+            hasCoreStamp
+              ? 'Отлично! Следы древней воды найдены! Попробуй ещё «Бурю»!'
+              : 'Найди следы древней воды в светлом русле: нажми на камень или жми «РАДАР ВОДЫ»!'
           }
         />
 
-        {/* Compact Left, Center WorldModeDock & Right Floating Clusters (open crater center!) */}
+        {/* Open-center left & right floating instrument clusters */}
         <div className="pointer-events-none flex items-start justify-between gap-3">
-          {/* LEFT-TOP: Compact SVG Radar Locator (atmosphere widget removed for clean view) */}
+          {/* LEFT: Compact SVG Radar Locator */}
           <div className="pointer-events-auto flex flex-col gap-2">
             <GlassPanel variant="glass" padding="sm" className="flex items-center gap-3 rounded-[20px]">
-              <div className="relative h-[80px] w-[80px] shrink-0 overflow-hidden rounded-[14px] border border-[#38D9F5]/35 bg-[#0F182D]">
+              <div className="relative h-[78px] w-[78px] shrink-0 overflow-hidden rounded-[14px] border border-[#38D9F5]/35 bg-[#0F182D]">
                 <svg viewBox="0 0 100 100" className="h-full w-full" aria-label="Радар кратера Езеро">
                   {/* Subtle ancient river channel curve */}
                   <path
@@ -294,26 +346,21 @@ export function MarsLabHud({
                 </svg>
               </div>
               <div className="pr-1 leading-tight">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6CEBFF]">
+                <div className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.04em] text-[#6CEBFF]">
                   <Radar size={14} />
                   <span>Радар</span>
                 </div>
                 <div className="tabular-nums font-display text-[22px] font-bold text-[#F4F7FC]">
                   {state.scannedSpotIds.length}/5
                 </div>
-                <div className="text-[11px] font-semibold text-[#B8C6E0]">
+                <div className="text-[12px] font-semibold text-[#B8C6E0]">
                   Нажми на камень
                 </div>
               </div>
             </GlassPanel>
           </div>
 
-          {/* CENTER-TOP: Unified compact WorldModeDock right in the open gap */}
-          <div className="pointer-events-none hidden flex-1 justify-center md:flex">
-            <WorldModeDock body={MARS_SPEC} activeMode="lab" compact />
-          </div>
-
-          {/* RIGHT-TOP: Weather Toggle + Gentle Solar Battery Meter */}
+          {/* RIGHT: Weather Toggle + Gentle Solar Battery Meter */}
           <GlassPanel variant="glass" padding="sm" className="pointer-events-auto flex flex-col gap-2 rounded-[20px]">
             <div className="flex items-center gap-1.5">
               <CockpitButton
@@ -323,7 +370,7 @@ export function MarsLabHud({
                 sfxId={null}
                 icon={<CloudSun size={18} />}
                 onClick={() => handleWeatherChange('clear')}
-                className="min-h-[46px] px-3.5 text-[14px]"
+                className="min-h-[48px] px-3.5 text-[14px]"
               >
                 Ясно
               </CockpitButton>
@@ -334,7 +381,7 @@ export function MarsLabHud({
                 sfxId={null}
                 icon={<Wind size={18} />}
                 onClick={() => handleWeatherChange('storm')}
-                className="min-h-[46px] px-3.5 text-[14px]"
+                className="min-h-[48px] px-3.5 text-[14px]"
               >
                 Буря
               </CockpitButton>
@@ -347,8 +394,8 @@ export function MarsLabHud({
               ) : (
                 <BatteryCharging size={18} className="shrink-0" style={{ color: batteryColor }} />
               )}
-              <div className="min-w-[116px] flex-1">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+              <div className="min-w-[128px] flex-1">
+                <div className="flex items-center justify-between gap-2 text-[12px] font-bold">
                   <span style={{ color: batteryColor }}>
                     {state.isSleeping ? 'Тихий сон' : isStorm ? 'Пыль на крыльях' : 'Зарядка'}
                   </span>
@@ -386,7 +433,7 @@ export function MarsLabHud({
                 <div className="font-display text-[15px] font-bold text-[#F4F7FC]">
                   {lastSpot.shortMineral}
                 </div>
-                <div className="mt-0.5 text-[12px] font-medium text-[#DCE6F7]">
+                <div className="mt-0.5 text-[13px] font-medium text-[#DCE6F7]">
                   {lastSpot.discoverySummary}
                 </div>
               </div>
@@ -396,8 +443,8 @@ export function MarsLabHud({
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2.5">
           <CockpitButton
-            variant="branch"
-            branchColor="#5BE8FF"
+            variant={hasCoreStamp ? 'primary' : 'branch'}
+            branchColor={hasCoreStamp ? undefined : '#5BE8FF'}
             size="md"
             sfxId={null}
             icon={<Crosshair size={20} strokeWidth={2.4} />}
@@ -407,8 +454,8 @@ export function MarsLabHud({
             ЛАЗЕР
           </CockpitButton>
           <CockpitButton
-            variant="branch"
-            branchColor="#2EE6A6"
+            variant={!hasCoreStamp ? 'primary' : 'branch'}
+            branchColor={!hasCoreStamp ? undefined : '#2EE6A6'}
             size="md"
             sfxId={null}
             icon={<Radar size={20} strokeWidth={2.4} />}

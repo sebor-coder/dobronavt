@@ -45,12 +45,11 @@ export function OnboardingScreen() {
   function handleLaunch() {
     audioEngine.unlock();
     audioEngine.playSfx('ui_tap');
-    audioEngine.playOrbiMood('happy');
     completeOnboarding(name);
   }
 
   return (
-    <div className="safe-hud fixed inset-0 z-50 flex items-center justify-center bg-[#060A1A]/72 backdrop-blur-md">
+    <div className="safe-hud fixed inset-0 z-50 flex items-center justify-center bg-[#090E22]/38 backdrop-blur-[3px]">
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.97 }}
         animate={{ opacity: 1, y: -keyboardShiftPx, scale: 1 }}

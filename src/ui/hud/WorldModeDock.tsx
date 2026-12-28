@@ -44,7 +44,7 @@ export function WorldModeDock({
   const isFactsActive = isFactOverlayOpen;
 
   const btnBase = compact
-    ? 'font-display relative flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] px-3 text-[14px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]'
+    ? 'font-display relative flex min-h-[48px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] px-3 text-[14px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]'
     : 'font-display relative flex min-h-[56px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[18px] px-4 text-[16px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5]';
 
   const iconSize = compact ? 17 : 20;
@@ -70,7 +70,7 @@ export function WorldModeDock({
         }}
         className={`${btnBase} ${
           isObjectActive
-            ? 'border border-[#A8F0FF]/70 bg-[#38D9F5] text-[#0B1524] shadow-[0_3px_14px_rgba(56,217,245,0.38)]'
+            ? 'border border-[#38D9F5]/75 bg-[#243B68] text-[#8BF9FF]'
             : 'border border-transparent text-[#F4F7FC] hover:bg-[#223359]/80'
         }`}
       >

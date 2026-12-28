@@ -108,21 +108,21 @@ export const MOON_SPEC: CelestialBodySpec = {
     {
       id: 'moon_core',
       title: 'Исследователь Луны',
-      description: 'Проверены опыт с вакуумом и учебный симулятор кратеров.',
+      description: 'Ты сравнил падение на Земле и на Луне и создал свой первый кратер!',
       iconKey: 'moon',
       kind: 'core',
     },
     {
       id: 'moon_b1',
       title: 'Галилей-2',
-      description: 'Доказано: в вакууме молоток и перо касаются грунта одновременно.',
+      description: 'Ты сам увидел: без воздуха молоток и перо падают одновременно!',
       iconKey: 'feather',
       kind: 'bonus',
     },
     {
       id: 'moon_b2',
       title: 'Мастер кратеров',
-      description: 'Смоделированы кратеры разного размера и угла входа пробы.',
+      description: 'Ты поэкспериментировал с размером камня и броском наискосок.',
       iconKey: 'circle-dot',
       kind: 'bonus',
     },
@@ -136,7 +136,7 @@ export const MOON_SPEC: CelestialBodySpec = {
     jumpHeightEarthRatio: 6,
     gravityEarthRatio: 0.165,
     temperatureLabel: 'от −170 до +120 °C',
-    dayLengthLabel: '≈ 27 земных дней',
+    dayLengthLabel: '≈ 29,5 земных дней',
     climateIcon: 'frozen',
   },
 };

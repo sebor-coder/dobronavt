@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { AtmosphereGlow } from '@/engine/AtmosphereGlow';
-import { getPlanetTextures } from '@/engine/textures/textureLoader';
+import { usePlanetTextures } from '@/engine/textures/textureLoader';
 import type { MiniLabSceneProps } from '@/types';
 import {
   getSunZoneState,
@@ -20,7 +20,6 @@ const SCRATCH_MATRIX = new THREE.Matrix4();
 const SCRATCH_POS = new THREE.Vector3();
 const SCRATCH_QUAT = new THREE.Quaternion();
 const SCRATCH_SCALE = new THREE.Vector3();
-const SCRATCH_COLOR = new THREE.Color();
 
 const SCALE_SUN_RADIUS = 2.12;
 const LINE_EARTH_COUNT = 109;
@@ -40,6 +39,52 @@ const COLOR_COLD_TINT = new THREE.Color('#A8E2FF');
 const COLOR_EARTH_HOT = new THREE.Color('#FFCEAA');
 const COLOR_EARTH_LIFE = new THREE.Color('#FFFFFF');
 const COLOR_EARTH_COLD = new THREE.Color('#CFEFFF');
+const COLOR_EMISSIVE_HOT = new THREE.Color('#7A3516');
+const COLOR_EMISSIVE_LIFE = new THREE.Color('#103566');
+const COLOR_EMISSIVE_COLD = new THREE.Color('#1A426E');
+
+function createZoneLabelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const x = 16;
+    const y = 14;
+    const w = canvas.width - 32;
+    const h = canvas.height - 28;
+    const r = 38;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(13, 44, 39, 0.9)';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(46, 230, 166, 0.92)';
+    ctx.stroke();
+
+    ctx.font = '800 46px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#B8FFE6';
+    ctx.fillText('Зона жизни', canvas.width / 2, canvas.height / 2 + 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 function auToWorldX(au: number): number {
   const t = (au - SUN_ZONE_MIN_AU) / (SUN_ZONE_MAX_AU - SUN_ZONE_MIN_AU);
@@ -89,15 +134,17 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const sunTex = useMemo(() => getPlanetTextures('sun'), []);
-  const earthTex = useMemo(() => getPlanetTextures('earth'), []);
+  const sunTex = usePlanetTextures('sun');
+  const earthTex = usePlanetTextures('earth');
   const dotTex = useMemo(() => createSoftDotTexture(), []);
+  const zoneLabelTex = useMemo(() => createZoneLabelTexture(), []);
 
   useEffect(() => {
     return () => {
       dotTex.dispose();
+      zoneLabelTex.dispose();
     };
-  }, [dotTex]);
+  }, [dotTex, zoneLabelTex]);
 
   useEffect(() => {
     if (mode === 'scale') {
@@ -220,8 +267,8 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
   const zoneEarthGroupRef = useRef<THREE.Group | null>(null);
   const zoneEarthMeshRef = useRef<THREE.Mesh | null>(null);
   const zoneEarthMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const zoneHoloWireRef = useRef<THREE.LineSegments | null>(null);
-  const zoneHoloWireMatRef = useRef<THREE.LineBasicMaterial | null>(null);
+  const zoneHaloMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const zoneBaseRingMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const zoneFrostRef = useRef<THREE.Mesh | null>(null);
   const zoneFrostMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const zoneRaysRef = useRef<THREE.Points | null>(null);
@@ -234,9 +281,7 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
   const zoneResources = useMemo(() => {
     const sunGeo = new THREE.SphereGeometry(1.42, 36, 26);
     const sunMat = new THREE.MeshStandardMaterial({
-      map: sunTex.map,
       emissive: '#FF9E2B',
-      emissiveMap: sunTex.map,
       emissiveIntensity: 1.05,
       roughness: 0.45,
       metalness: 0,
@@ -244,27 +289,28 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
 
     const earthGeo = new THREE.SphereGeometry(ZONE_EARTH_RADIUS, 36, 24);
     const earthMat = new THREE.MeshStandardMaterial({
-      map: earthTex.map,
       roughness: 0.62,
       metalness: 0.05,
       emissive: '#103566',
       emissiveIntensity: 0.28,
     });
 
-    const wireSphere = new THREE.SphereGeometry(ZONE_EARTH_RADIUS * 1.13, 14, 10);
-    const wireGeo = new THREE.EdgesGeometry(wireSphere);
-    wireSphere.dispose();
-    const wireMat = new THREE.LineBasicMaterial({
+    // Soft translucent halo ring replacing angular EdgesGeometry cage
+    const haloRingGeo = new THREE.SphereGeometry(ZONE_EARTH_RADIUS * 1.12, 32, 24);
+    const haloRingMat = new THREE.MeshBasicMaterial({
       color: '#38D9F5',
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.14,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.BackSide,
     });
 
-    const baseRingGeo = new THREE.RingGeometry(ZONE_EARTH_RADIUS * 0.92, ZONE_EARTH_RADIUS * 1.24, 40);
+    const baseRingGeo = new THREE.RingGeometry(ZONE_EARTH_RADIUS * 0.94, ZONE_EARTH_RADIUS * 1.24, 48);
     const baseRingMat = new THREE.MeshBasicMaterial({
       color: '#38D9F5',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.52,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -304,6 +350,13 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       transparent: true,
       opacity: 0.65,
       side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    const labelPlaneGeo = new THREE.PlaneGeometry(1.92, 0.42);
+    const labelPlaneMat = new THREE.MeshBasicMaterial({
+      map: zoneLabelTex,
+      transparent: true,
       depthWrite: false,
     });
 
@@ -358,8 +411,8 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       sunMat,
       earthGeo,
       earthMat,
-      wireGeo,
-      wireMat,
+      haloRingGeo,
+      haloRingMat,
       baseRingGeo,
       baseRingMat,
       frostGeo,
@@ -370,6 +423,8 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       bandMat,
       bandEdgeGeo,
       bandEdgeMat,
+      labelPlaneGeo,
+      labelPlaneMat,
       bandLeft,
       bandRight,
       bandCenterX: (bandLeft + bandRight) * 0.5,
@@ -384,11 +439,24 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       steamAngles,
       steamRadii,
     };
-  }, [sunTex, earthTex, dotTex]);
+  }, [dotTex, zoneLabelTex]);
+
+  // Sync async-loaded NASA WebP textures into materials without recreating geometries
+  useEffect(() => {
+    zoneResources.sunMat.map = sunTex.map;
+    zoneResources.sunMat.emissiveMap = sunTex.map;
+    zoneResources.sunMat.needsUpdate = true;
+  }, [sunTex, zoneResources]);
+
+  useEffect(() => {
+    zoneResources.earthMat.map = earthTex.map;
+    zoneResources.earthMat.needsUpdate = true;
+  }, [earthTex, zoneResources]);
 
   useEffect(() => {
     zoneEarthMatRef.current = zoneResources.earthMat;
-    zoneHoloWireMatRef.current = zoneResources.wireMat;
+    zoneHaloMatRef.current = zoneResources.haloRingMat;
+    zoneBaseRingMatRef.current = zoneResources.baseRingMat;
     zoneFrostMatRef.current = zoneResources.frostMat;
     zoneRaysMatRef.current = zoneResources.rayMat;
     zoneSteamMatRef.current = zoneResources.steamMat;
@@ -399,8 +467,8 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       zoneResources.sunMat.dispose();
       zoneResources.earthGeo.dispose();
       zoneResources.earthMat.dispose();
-      zoneResources.wireGeo.dispose();
-      zoneResources.wireMat.dispose();
+      zoneResources.haloRingGeo.dispose();
+      zoneResources.haloRingMat.dispose();
       zoneResources.baseRingGeo.dispose();
       zoneResources.baseRingMat.dispose();
       zoneResources.frostGeo.dispose();
@@ -411,6 +479,8 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       zoneResources.bandMat.dispose();
       zoneResources.bandEdgeGeo.dispose();
       zoneResources.bandEdgeMat.dispose();
+      zoneResources.labelPlaneGeo.dispose();
+      zoneResources.labelPlaneMat.dispose();
       zoneResources.rayGeo.dispose();
       zoneResources.rayMat.dispose();
       zoneResources.steamGeo.dispose();
@@ -485,26 +555,28 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
       if (zoneEarthMeshRef.current) {
         zoneEarthMeshRef.current.rotation.y += dt * 0.28;
       }
-      if (zoneHoloWireRef.current) {
-        zoneHoloWireRef.current.rotation.y -= dt * 0.14;
-      }
 
       const targetTint =
         zState === 'hot' ? COLOR_HOT_TINT : zState === 'cold' ? COLOR_COLD_TINT : COLOR_LIFE_TINT;
       const targetEarthCol =
         zState === 'hot' ? COLOR_EARTH_HOT : zState === 'cold' ? COLOR_EARTH_COLD : COLOR_EARTH_LIFE;
+      const targetEmissive =
+        zState === 'hot' ? COLOR_EMISSIVE_HOT : zState === 'cold' ? COLOR_EMISSIVE_COLD : COLOR_EMISSIVE_LIFE;
 
-      if (zoneHoloWireMatRef.current) {
-        zoneHoloWireMatRef.current.color.lerp(targetTint, lerpAlpha);
-        zoneHoloWireMatRef.current.opacity = 0.28 + Math.sin(tClock * 2.2) * 0.05;
+      if (zoneHaloMatRef.current) {
+        zoneHaloMatRef.current.color.lerp(targetTint, lerpAlpha);
+        zoneHaloMatRef.current.opacity = 0.2 + Math.sin(tClock * 2.2) * 0.05;
+      }
+      if (zoneBaseRingMatRef.current) {
+        zoneBaseRingMatRef.current.color.lerp(targetTint, lerpAlpha);
+        zoneBaseRingMatRef.current.opacity = 0.46 + Math.sin(tClock * 2.2) * 0.08;
       }
       if (zoneEarthMatRef.current) {
         zoneEarthMatRef.current.color.lerp(targetEarthCol, lerpAlpha);
-        SCRATCH_COLOR.set(zState === 'hot' ? '#7A3516' : zState === 'cold' ? '#1A426E' : '#103566');
-        zoneEarthMatRef.current.emissive.lerp(SCRATCH_COLOR, lerpAlpha);
+        zoneEarthMatRef.current.emissive.lerp(targetEmissive, lerpAlpha);
       }
       if (zoneFrostMatRef.current) {
-        const wantFrost = zState === 'cold' ? 0.34 : 0;
+        const wantFrost = zState === 'cold' ? 0.52 : 0;
         zoneFrostMatRef.current.opacity += (wantFrost - zoneFrostMatRef.current.opacity) * lerpAlpha;
       }
       if (zoneFrostRef.current) {
@@ -634,13 +706,18 @@ export function SunLabScene({ labState }: MiniLabSceneProps) {
           material={zoneResources.bandEdgeMat}
           position={[zoneResources.bandRight, 0, -0.52]}
         />
+        <mesh
+          geometry={zoneResources.labelPlaneGeo}
+          material={zoneResources.labelPlaneMat}
+          position={[zoneResources.bandCenterX, -1.04, -0.45]}
+        />
 
         <points ref={zoneRaysRef} geometry={zoneResources.rayGeo} material={zoneResources.rayMat} />
 
         {/* Model Earth on the track */}
         <group ref={zoneEarthGroupRef} position={[auToWorldX(orbitAu), 0, 0]}>
           <mesh ref={zoneEarthMeshRef} geometry={zoneResources.earthGeo} material={zoneResources.earthMat} />
-          <lineSegments ref={zoneHoloWireRef} geometry={zoneResources.wireGeo} material={zoneResources.wireMat} />
+          <mesh geometry={zoneResources.haloRingGeo} material={zoneResources.haloRingMat} />
           <mesh
             geometry={zoneResources.baseRingGeo}
             material={zoneResources.baseRingMat}

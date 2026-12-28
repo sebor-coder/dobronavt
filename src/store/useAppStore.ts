@@ -21,7 +21,7 @@ import { applyRadarEvent, createInitialRadarState } from './radarEngine';
 import { safeLocalStorage } from './safeStorage';
 
 export const CURRENT_STORE_VERSION = 1;
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.4.0';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -93,14 +93,20 @@ export interface OrbiBubbleState {
   timestamp: number;
 }
 
-export interface StampCelebrationState {
+export interface RewardNotification {
+  id: string;
   bodyId: string;
   stampId: string;
   title: string;
   description: string;
   kind: 'core' | 'bonus';
   branch: InterestBranch;
+  extraBonusTitle?: string;
+  queuedAt: number;
+  showAfterAt: number;
 }
+
+export type StampCelebrationState = RewardNotification;
 
 export interface AppStoreState extends PersistedAppData {
   // Ephemeral UI / session state (not persisted)
@@ -112,9 +118,13 @@ export interface AppStoreState extends PersistedAppData {
   isCutawayOpen: boolean;
   selectedLayerId: string | null;
   isFactOverlayOpen: boolean;
+  factOverlayTabIndex: number;
+  factOverlayReturnToLogbook: boolean;
   activeLogbookTab: LogbookTab;
   orbiBubble: OrbiBubbleState | null;
-  stampCelebration: StampCelebrationState | null;
+  rewardQueue: RewardNotification[];
+  hyperjumpCelebrationPending: boolean;
+  labResetEpoch: number;
   restRitualPhase: RestRitualPhase;
   restWarningShown: boolean;
   sessionStartedAt: number;
@@ -131,16 +141,17 @@ export interface AppStoreState extends PersistedAppData {
   setCaptainName: (name: string) => void;
   setDroidName: (droid: DroidNameOption) => void;
   goToMap: () => void;
-  openObject: (bodyId: string) => void;
+  openObject: (bodyId: string, opts?: { silent?: boolean }) => void;
   openLab: (bodyId?: string) => void;
   openLogbook: (tab?: LogbookTab) => void;
   openHyperjump: () => void;
+  openFactCard: (bodyId: string, tabIndex: number, fromLogbook?: boolean) => void;
   openParentalGate: (open: boolean) => void;
   openParentCenter: () => void;
   closeParentCenter: () => void;
   setCutawayOpen: (open: boolean) => void;
   selectLayer: (layerId: string | null, bodyId?: string) => void;
-  setFactOverlayOpen: (open: boolean) => void;
+  setFactOverlayOpen: (open: boolean, tabIndex?: number) => void;
   setLogbookTab: (tab: LogbookTab) => void;
   markMapRotated: () => void;
   markPlanetRotated: (bodyId: string) => void;
@@ -151,11 +162,12 @@ export interface AppStoreState extends PersistedAppData {
   // Orbi & audio/celebrations
   sayOrbi: (text: string, mood?: OrbiMood, voiceId?: string, audioUrl?: string) => void;
   clearOrbiBubble: () => void;
-  dismissStampCelebration: () => void;
+  dismissStampCelebration: (id?: string) => void;
+  clearHyperjumpCelebration: () => void;
 
   // Progression, records & Radar
   trackRadar: (event: RadarEventInput) => void;
-  awardStamp: (bodyId: string, stampId: string) => void;
+  awardStamp: (bodyId: string, stampId: string, opts?: { delayMs?: number }) => void;
   unlockFactCard: (bodyId: string, cardId: string) => void;
   markDeepCardOpened: (bodyId: string, dwellMs: number) => void;
   recordWhatIf: (bodyId: string, scenarioId: string) => void;
@@ -214,9 +226,13 @@ export const useAppStore = create<AppStoreState>()(
       isCutawayOpen: false,
       selectedLayerId: null,
       isFactOverlayOpen: false,
+      factOverlayTabIndex: 0,
+      factOverlayReturnToLogbook: false,
       activeLogbookTab: 'stamps',
       orbiBubble: null,
-      stampCelebration: null,
+      rewardQueue: [],
+      hyperjumpCelebrationPending: false,
+      labResetEpoch: 0,
       restRitualPhase: 'inactive',
       restWarningShown: false,
       sessionStartedAt: Date.now(),
@@ -271,15 +287,43 @@ export const useAppStore = create<AppStoreState>()(
           isCutawayOpen: false,
           selectedLayerId: null,
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
+          orbiBubble: null,
           activityBusy: false,
           parentalGateOpen: false,
         });
       },
 
-      openObject: (bodyId) => {
+      openObject: (bodyId, opts) => {
         const body = CELESTIAL_BY_ID[bodyId];
         if (!body) return;
         const s = get();
+        const comingFromSameLab = s.activeView === 'lab' && s.selectedBodyId === bodyId;
+        const nextBubble = opts?.silent
+          ? null
+          : {
+              id: makeId('orb'),
+              text: formatCaptainText(body.orbiHook, s.profile.captainName, s.profile.droidName),
+              mood: 'curious' as const,
+              voiceId: `${bodyId.replace('-iss', '')}_hook`,
+              timestamp: Date.now(),
+            };
+
+        // Do not double-count visitCount or voluntary_revisit when toggling Lab -> Planet on same body
+        if (comingFromSameLab) {
+          set({
+            activeView: 'object',
+            selectedBodyId: bodyId,
+            isCutawayOpen: false,
+            selectedLayerId: null,
+            isFactOverlayOpen: false,
+            factOverlayReturnToLogbook: false,
+            activityBusy: false,
+            orbiBubble: nextBubble,
+          });
+          return;
+        }
+
         const now = new Date().toISOString();
         const prevEntry = s.logbook[bodyId] ?? createEmptyLogbookEntry(bodyId);
         const alreadyCore = prevEntry.earnedStampIds.includes(`${bodyId}_core`);
@@ -328,16 +372,28 @@ export const useAppStore = create<AppStoreState>()(
           isCutawayOpen: false,
           selectedLayerId: null,
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
           activityBusy: false,
           logbook: { ...s.logbook, [bodyId]: updatedEntry },
           interestRadar: nextRadar,
-          orbiBubble: {
-            id: makeId('orb'),
-            text: formatCaptainText(body.orbiHook, s.profile.captainName, s.profile.droidName),
-            mood: 'curious',
-            voiceId: `${bodyId.replace('-iss', '')}_hook`,
-            timestamp: Date.now(),
-          },
+          orbiBubble: nextBubble,
+        });
+      },
+
+      openFactCard: (bodyId, tabIndex, fromLogbook = false) => {
+        const body = CELESTIAL_BY_ID[bodyId];
+        if (!body) return;
+        const clampedTab = Math.min(Math.max(0, tabIndex), body.factCards.length);
+        set({
+          activeView: 'object',
+          selectedBodyId: bodyId,
+          isCutawayOpen: false,
+          selectedLayerId: null,
+          isFactOverlayOpen: true,
+          factOverlayTabIndex: clampedTab,
+          factOverlayReturnToLogbook: fromLogbook,
+          orbiBubble: null,
+          activityBusy: false,
         });
       },
 
@@ -350,6 +406,8 @@ export const useAppStore = create<AppStoreState>()(
           isCutawayOpen: false,
           selectedLayerId: null,
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
+          orbiBubble: null,
           activityBusy: false,
         });
       },
@@ -359,7 +417,9 @@ export const useAppStore = create<AppStoreState>()(
           activeView: 'logbook',
           activeLogbookTab: tab ?? s.activeLogbookTab,
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
           isCutawayOpen: false,
+          orbiBubble: null,
           activityBusy: false,
         }));
       },
@@ -368,7 +428,9 @@ export const useAppStore = create<AppStoreState>()(
         set({
           activeView: 'hyperjump',
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
           isCutawayOpen: false,
+          orbiBubble: null,
           activityBusy: false,
         });
       },
@@ -382,7 +444,9 @@ export const useAppStore = create<AppStoreState>()(
           parentalGateOpen: false,
           activeView: 'parent',
           isFactOverlayOpen: false,
+          factOverlayReturnToLogbook: false,
           isCutawayOpen: false,
+          orbiBubble: null,
           activityBusy: false,
         });
       },
@@ -390,6 +454,7 @@ export const useAppStore = create<AppStoreState>()(
       closeParentCenter: () => {
         set({
           activeView: 'map',
+          orbiBubble: null,
           parentalGateOpen: false,
         });
       },
@@ -435,7 +500,22 @@ export const useAppStore = create<AppStoreState>()(
         });
       },
 
-      setFactOverlayOpen: (open) => set({ isFactOverlayOpen: open }),
+      setFactOverlayOpen: (open, tabIndex) => {
+        const s = get();
+        if (!open && s.factOverlayReturnToLogbook) {
+          set({
+            isFactOverlayOpen: false,
+            factOverlayReturnToLogbook: false,
+            activeView: 'logbook',
+            activeLogbookTab: 'cards',
+          });
+          return;
+        }
+        set({
+          isFactOverlayOpen: open,
+          ...(tabIndex !== undefined ? { factOverlayTabIndex: tabIndex } : {}),
+        });
+      },
       setLogbookTab: (tab) => set({ activeLogbookTab: tab }),
 
       markMapRotated: () => {
@@ -469,7 +549,13 @@ export const useAppStore = create<AppStoreState>()(
       },
 
       clearOrbiBubble: () => set({ orbiBubble: null }),
-      dismissStampCelebration: () => set({ stampCelebration: null }),
+      dismissStampCelebration: (id) =>
+        set((s) => ({
+          rewardQueue: id
+            ? s.rewardQueue.filter((item) => item.id !== id)
+            : s.rewardQueue.slice(1),
+        })),
+      clearHyperjumpCelebration: () => set({ hyperjumpCelebrationPending: false }),
 
       trackRadar: (event) => {
         const s = get();
@@ -479,7 +565,7 @@ export const useAppStore = create<AppStoreState>()(
         }
       },
 
-      awardStamp: (bodyId, stampId) => {
+      awardStamp: (bodyId, stampId, opts) => {
         const s = get();
         const body = CELESTIAL_BY_ID[bodyId];
         if (!body) return;
@@ -510,33 +596,91 @@ export const useAppStore = create<AppStoreState>()(
           );
         }
 
+        const prevCore = countCoreStamps(s.logbook);
         const totalCore = countCoreStamps(nextLogbook);
         const rankTitle = totalCore >= STAGE_1_BODY_IDS.length ? 'Старший Капитан' : 'Капитан';
+        const justUnlockedHyperjump =
+          prevCore < STAGE_1_BODY_IDS.length && totalCore >= STAGE_1_BODY_IDS.length;
 
-        const discovery: DailyDiscoveryItem = {
-          id: makeId('disc'),
-          bodyId,
-          label: `${body.name}: ${stamp.title}`,
-          iconKey: stamp.iconKey,
-          timestamp: new Date().toISOString(),
-        };
+        const now = Date.now();
+        const showAfterAt = now + Math.max(0, opts?.delayMs ?? 0);
 
-        set({
-          logbook: nextLogbook,
-          interestRadar: nextRadar,
-          profile: { ...s.profile, rankTitle },
-          dailyDiscoveries: [
-            discovery,
-            ...s.dailyDiscoveries.filter((d) => d.label !== discovery.label),
-          ].slice(0, 6),
-          stampCelebration: {
+        // Coalesce core + bonus stamps from the same body arriving within 1500ms into 1 calm toast!
+        const nextQueue = [...s.rewardQueue];
+        const existingIdx = nextQueue.findIndex(
+          (item) =>
+            item.bodyId === bodyId &&
+            Math.abs(now - item.queuedAt) <= 1500 &&
+            item.kind !== stamp.kind
+        );
+
+        if (existingIdx !== -1) {
+          const existing = nextQueue[existingIdx];
+          if (stamp.kind === 'core') {
+            nextQueue[existingIdx] = {
+              ...existing,
+              stampId,
+              title: stamp.title,
+              description: stamp.description,
+              kind: 'core',
+              branch: body.primaryBranch,
+              extraBonusTitle: existing.title,
+              showAfterAt: Math.max(existing.showAfterAt, showAfterAt),
+            };
+          } else {
+            nextQueue[existingIdx] = {
+              ...existing,
+              extraBonusTitle: stamp.title,
+            };
+          }
+        } else if (!nextQueue.some((item) => item.stampId === stampId)) {
+          const item: RewardNotification = {
+            id: makeId('rwd'),
             bodyId,
             stampId,
             title: stamp.title,
             description: stamp.description,
             kind: stamp.kind,
             branch: body.primaryBranch,
-          },
+            queuedAt: now,
+            showAfterAt,
+          };
+          if (stamp.kind === 'core') {
+            // Priority core stamp goes ahead of waiting bonus stars
+            const firstBonusIdx = nextQueue.findIndex((q) => q.kind === 'bonus');
+            if (firstBonusIdx !== -1) {
+              nextQueue.splice(firstBonusIdx, 0, item);
+            } else {
+              nextQueue.push(item);
+            }
+          } else {
+            nextQueue.push(item);
+          }
+        }
+
+        // Deduplicate dailyDiscoveries by bodyId + kind (prefer core stamps)
+        const nextDiscoveries = [...s.dailyDiscoveries];
+        if (stamp.kind === 'core') {
+          const label = `${body.name}: ${stamp.title}`;
+          const filtered = nextDiscoveries.filter((d) => d.bodyId !== bodyId && d.label !== label);
+          filtered.unshift({
+            id: makeId('disc'),
+            bodyId,
+            label,
+            iconKey: stamp.iconKey,
+            timestamp: new Date().toISOString(),
+          });
+          nextDiscoveries.length = 0;
+          nextDiscoveries.push(...filtered.slice(0, 6));
+        }
+
+        set({
+          logbook: nextLogbook,
+          interestRadar: nextRadar,
+          profile: { ...s.profile, rankTitle },
+          hyperjumpCelebrationPending: s.hyperjumpCelebrationPending || justUnlockedHyperjump,
+          dailyDiscoveries: nextDiscoveries,
+          rewardQueue: nextQueue,
         });
       },
 
@@ -631,7 +775,8 @@ export const useAppStore = create<AppStoreState>()(
 
       addDailyDiscovery: (bodyId, label, iconKey) => {
         set((s) => {
-          if (s.dailyDiscoveries.some((d) => d.label === label)) return s;
+          // Keep max 1 discovery per body so Dad's end-of-day picker stays clean and duplicate-free
+          if (s.dailyDiscoveries.some((d) => d.bodyId === bodyId || d.label === label)) return s;
           const item: DailyDiscoveryItem = {
             id: makeId('disc'),
             bodyId,
@@ -650,11 +795,16 @@ export const useAppStore = create<AppStoreState>()(
       setRestRitualPhase: (restRitualPhase) => set({ restRitualPhase }),
       markRestWarningShown: () => set({ restWarningShown: true }),
       extendSessionMinutes: (minutes) =>
-        set((s) => ({
-          sessionBonusMs: s.sessionBonusMs + minutes * 60_000,
-          restRitualPhase: 'inactive',
-          restWarningShown: false,
-        })),
+        set((s) => {
+          const baseMs = (s.settings.gentleBreakMinutes ?? 15) * 60_000;
+          const elapsed = Date.now() - s.sessionStartedAt;
+          const needed = Math.max(s.sessionBonusMs, elapsed - baseMs);
+          return {
+            sessionBonusMs: needed + minutes * 60_000,
+            restRitualPhase: 'inactive',
+            restWarningShown: false,
+          };
+        }),
       finishRestRitual: () =>
         set({
           restRitualPhase: 'inactive',
@@ -737,7 +887,7 @@ export const useAppStore = create<AppStoreState>()(
 
       importBackupData: (data) => {
         const defaults = createInitialPersistedState();
-        set({
+        set((s) => ({
           profile: { ...defaults.profile, ...data.profile },
           logbook: data.logbook ?? {},
           interestRadar: { ...defaults.interestRadar, ...data.interestRadar },
@@ -749,14 +899,18 @@ export const useAppStore = create<AppStoreState>()(
           dadMessages: Array.isArray(data.dadMessages) ? data.dadMessages : [],
           dailyDiscoveries: Array.isArray(data.dailyDiscoveries) ? data.dailyDiscoveries : [],
           selectedDailyDiscoveryId: data.selectedDailyDiscoveryId ?? null,
-        });
+          labResetEpoch: s.labResetEpoch + 1,
+          rewardQueue: [],
+          orbiBubble: null,
+          hyperjumpCelebrationPending: false,
+        }));
       },
 
       resetAllProgress: () => {
         const newSessionId = makeId('s');
         const fresh = createInitialPersistedState();
         fresh.interestRadar = createInitialRadarState(newSessionId);
-        set({
+        set((s) => ({
           ...fresh,
           sessionId: newSessionId,
           visitToken: makeId('v'),
@@ -766,8 +920,12 @@ export const useAppStore = create<AppStoreState>()(
           isCutawayOpen: false,
           selectedLayerId: null,
           isFactOverlayOpen: false,
+          factOverlayTabIndex: 0,
+          factOverlayReturnToLogbook: false,
           orbiBubble: null,
-          stampCelebration: null,
+          rewardQueue: [],
+          hyperjumpCelebrationPending: false,
+          labResetEpoch: s.labResetEpoch + 1,
           restRitualPhase: 'inactive',
           restWarningShown: false,
           sessionStartedAt: Date.now(),
@@ -775,7 +933,7 @@ export const useAppStore = create<AppStoreState>()(
           hasRotatedMap: false,
           hasRotatedPlanet: {},
           parentalGateOpen: false,
-        });
+        }));
       },
     }),
     {

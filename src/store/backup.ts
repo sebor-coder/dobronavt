@@ -83,13 +83,59 @@ export function parseAndValidateBackup(rawText: string): BackupPreview {
     throw new Error('В копии не хватает части разделов (профиль, журнал, радар или настройки).');
   }
 
+  // Deep-validate and normalize nested interestRadar fields so corrupted JSON cannot crash computeRadarSnapshot
+  const r = d.interestRadar as Partial<InterestRadarState>;
+  const normalizeScores = (raw: unknown) => {
+    const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    return {
+      rocketry: Number.isFinite(Number(o.rocketry)) ? Math.max(0, Number(o.rocketry)) : 0,
+      physics: Number.isFinite(Number(o.physics)) ? Math.max(0, Number(o.physics)) : 0,
+      planets: Number.isFinite(Number(o.planets)) ? Math.max(0, Number(o.planets)) : 0,
+      deep_space: Number.isFinite(Number(o.deep_space)) ? Math.max(0, Number(o.deep_space)) : 0,
+    };
+  };
+  const recentSessions = Array.isArray(r.recentSessions)
+    ? r.recentSessions
+        .filter((s): s is InterestRadarState['recentSessions'][number] => Boolean(s && typeof s === 'object'))
+        .map((s) => ({
+          sessionId: typeof s.sessionId === 'string' ? s.sessionId : 'restored',
+          startedAt: typeof s.startedAt === 'string' ? s.startedAt : new Date().toISOString(),
+          scores: normalizeScores(s.scores),
+        }))
+    : [];
+  d.interestRadar = {
+    allTime: normalizeScores(r.allTime),
+    recentSessions,
+    recent: normalizeScores(r.recent),
+    depthScore: normalizeScores(r.depthScore),
+    seenEvents:
+      r.seenEvents && typeof r.seenEvents === 'object' && !Array.isArray(r.seenEvents)
+        ? r.seenEvents
+        : {},
+    visitExperimentCounts:
+      r.visitExperimentCounts &&
+      typeof r.visitExperimentCounts === 'object' &&
+      !Array.isArray(r.visitExperimentCounts)
+        ? r.visitExperimentCounts
+        : {},
+    lastEventAtByKey:
+      r.lastEventAtByKey &&
+      typeof r.lastEventAtByKey === 'object' &&
+      !Array.isArray(r.lastEventAtByKey)
+        ? r.lastEventAtByKey
+        : {},
+    dadConfirmedSparks: Array.isArray(r.dadConfirmedSparks) ? r.dadConfirmedSparks : [],
+    totalSessionsCount:
+      typeof r.totalSessionsCount === 'number' && Number.isFinite(r.totalSessionsCount)
+        ? r.totalSessionsCount
+        : recentSessions.length,
+  };
+
   const stampsCount = Object.values(d.logbook).reduce(
     (acc, entry) => acc + (Array.isArray(entry?.earnedStampIds) ? entry.earnedStampIds.length : 0),
     0
   );
-  const sessionsCount = Array.isArray(d.interestRadar.recentSessions)
-    ? d.interestRadar.recentSessions.length
-    : 0;
+  const sessionsCount = d.interestRadar.recentSessions.length;
 
   return {
     envelope: env as BackupEnvelope,

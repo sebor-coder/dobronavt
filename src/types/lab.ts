@@ -18,7 +18,7 @@ export interface MiniLabRuntimeApi {
   reducedMotion: boolean;
   sayOrbi: (text: string, mood?: OrbiMood, voiceId?: string, audioUrl?: string) => void;
   trackRadar: (event: Omit<RadarEventInput, 'bodyId' | 'branch'>) => void;
-  awardStamp: (stampId: string) => void;
+  awardStamp: (stampId: string, opts?: { delayMs?: number }) => void;
   unlockFactCard: (cardId: string) => void;
   updateRecord: (recordKey: string, value: number | string, mode?: 'max' | 'min' | 'set') => void;
   addDailyDiscovery: (label: string, iconKey: string) => void;

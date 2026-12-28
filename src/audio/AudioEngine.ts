@@ -7,6 +7,7 @@ import {
   getCurrentVoiceKey,
   isVoicePlaying,
   playBlobOrUrl,
+  setVoiceMuted,
   setVoiceVolume,
   stopVoice as stopVoicePlayer,
   subscribeVoiceState,
@@ -14,6 +15,19 @@ import {
 } from './voicePlayer';
 
 export type AmbientMood = 'map' | 'earth-iss' | 'moon' | 'sun' | 'mars' | 'sleep';
+
+export interface PlayOrbiVoiceOptions {
+  /** True when user explicitly tapped "Слушать" / "Повторить" (bypasses textOnlyMode). */
+  manual?: boolean;
+  /** Skip the intro chirp before speech (defaults to true for routine reactions). */
+  skipChirp?: boolean;
+}
+
+export interface AudioLogEntry {
+  ts: number;
+  event: 'play' | 'stop' | 'cut' | 'end';
+  key: string | null;
+}
 
 interface AmbientProfile {
   baseHz: number;
@@ -27,7 +41,7 @@ interface AmbientProfile {
 
 const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
   map: {
-    baseHz: 110, // A2 warm cosmic pad
+    baseHz: 110,
     fifthMultiplier: 1.5,
     filterHz: 520,
     filterQ: 0.7,
@@ -36,7 +50,7 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     gainScale: 0.14,
   },
   'earth-iss': {
-    baseHz: 130.81, // C3 bright orbital calm
+    baseHz: 130.81,
     fifthMultiplier: 1.498,
     filterHz: 620,
     filterQ: 0.75,
@@ -45,7 +59,7 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     gainScale: 0.13,
   },
   moon: {
-    baseHz: 98.0, // G2 spacious serene vacuum feel
+    baseHz: 98.0,
     fifthMultiplier: 1.5,
     filterHz: 360,
     filterQ: 0.65,
@@ -54,7 +68,7 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     gainScale: 0.12,
   },
   sun: {
-    baseHz: 146.83, // D3 warm radiant drone
+    baseHz: 146.83,
     fifthMultiplier: 1.5,
     filterHz: 740,
     filterQ: 0.8,
@@ -63,7 +77,7 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     gainScale: 0.13,
   },
   mars: {
-    baseHz: 103.83, // G#2 subtle dusty amber calm
+    baseHz: 103.83,
     fifthMultiplier: 1.498,
     filterHz: 460,
     filterQ: 1.05,
@@ -72,7 +86,7 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     gainScale: 0.12,
   },
   sleep: {
-    baseHz: 87.31, // F2 gentle Solar Recharge lullaby pad
+    baseHz: 87.31,
     fifthMultiplier: 1.5,
     filterHz: 290,
     filterQ: 0.55,
@@ -82,13 +96,19 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
   },
 };
 
-const DUCK_VOICE_GAIN = 0.316; // approx -10 dB
-const DUCK_DAD_GAIN = 0.2; // approx -14 dB
-const DUCK_DAD_SFX_GAIN = 0.5; // approx -6 dB
-const INTRO_CHIRP_GAIN_SCALE = 0.3;
+const DUCK_VOICE_AMB_GAIN = 0.316; // ~ -10 dB
+const DUCK_VOICE_SFX_GAIN = 0.32; // ~ -10 dB (never drowns Orbi speech!)
+const DUCK_DAD_AMB_GAIN = 0.2; // ~ -14 dB
+const DUCK_DAD_SFX_GAIN = 0.18; // ~ -15 dB
+const INTRO_CHIRP_GAIN_SCALE = 0.26;
+const INTRO_CHIRP_DELAY_MS = 110;
+const DAD_CHIME_DELAY_MS = 580;
+const MAX_BUFFER_CACHE = 24;
+const MAX_AUDIO_LOG = 100;
 
 type WindowWithWebkitAudio = Window & {
   webkitAudioContext?: typeof AudioContext;
+  __dobronavtAudioLog?: AudioLogEntry[];
 };
 
 type NavigatorWithAudioSession = Navigator & {
@@ -106,6 +126,22 @@ function resolveBundledUrl(storageKey: string): string {
   return `${normalizedBase}${storageKey.replace(/^\//, '')}`;
 }
 
+function pushAudioLog(event: AudioLogEntry['event'], key: string | null): void {
+  if (typeof window === 'undefined') return;
+  const win = window as WindowWithWebkitAudio;
+  if (!win.__dobronavtAudioLog) {
+    win.__dobronavtAudioLog = [];
+  }
+  win.__dobronavtAudioLog.push({
+    ts: Math.round(performance.now()),
+    event,
+    key,
+  });
+  if (win.__dobronavtAudioLog.length > MAX_AUDIO_LOG) {
+    win.__dobronavtAudioLog.splice(0, win.__dobronavtAudioLog.length - MAX_AUDIO_LOG);
+  }
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -113,6 +149,8 @@ export class AudioEngine {
   private sfxDuckGain: GainNode | null = null;
   private ambientGain: GainNode | null = null;
   private ambientDuckGain: GainNode | null = null;
+  private voiceVolumeGain: GainNode | null = null;
+  private voiceFadeGain: GainNode | null = null;
 
   private ambientStarted = false;
   private ambientMood: AmbientMood = 'map';
@@ -124,10 +162,40 @@ export class AudioEngine {
   private ambientLfo: OscillatorNode | null = null;
   private ambientLfoGain: GainNode | null = null;
 
+  // Web Audio voice buffer cache & active node tracking (true volume + instant mute on iPadOS Safari)
+  private bufferCache = new Map<string, AudioBuffer>();
+  private activeSource: AudioBufferSourceNode | null = null;
+  private activeWebAudioKey: string | null = null;
+  private activeWebAudioOnEnded: (() => void) | null = null;
+  private webAudioPlaying = false;
+  private speakingListeners = new Set<(speaking: boolean) => void>();
+  private lastEmittedSpeaking = false;
+
   private listenersBound = false;
   private storeUnsub: (() => void) | null = null;
   private activeDadMessageId: string | null = null;
   private voiceRequestToken = 0;
+  private delayTimer: number | null = null;
+
+  private clearDelayTimer(): void {
+    if (this.delayTimer !== null) {
+      window.clearTimeout(this.delayTimer);
+      this.delayTimer = null;
+    }
+  }
+
+  private emitSpeaking(): void {
+    const speaking = this.isOrbiSpeaking();
+    if (speaking === this.lastEmittedSpeaking) return;
+    this.lastEmittedSpeaking = speaking;
+    this.speakingListeners.forEach((cb) => {
+      try {
+        cb(speaking);
+      } catch {
+        // Never break audio lifecycle on UI listener error.
+      }
+    });
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -145,15 +213,21 @@ export class AudioEngine {
       this.sfxDuckGain = ctx.createGain();
       this.ambientGain = ctx.createGain();
       this.ambientDuckGain = ctx.createGain();
+      this.voiceVolumeGain = ctx.createGain();
+      this.voiceFadeGain = ctx.createGain();
 
       this.sfxDuckGain.gain.setValueAtTime(1, ctx.currentTime);
       this.ambientDuckGain.gain.setValueAtTime(1, ctx.currentTime);
+      this.voiceFadeGain.gain.setValueAtTime(1, ctx.currentTime);
 
       this.sfxGain.connect(this.sfxDuckGain);
       this.sfxDuckGain.connect(this.masterGain);
 
       this.ambientGain.connect(this.ambientDuckGain);
       this.ambientDuckGain.connect(this.masterGain);
+
+      this.voiceFadeGain.connect(this.voiceVolumeGain);
+      this.voiceVolumeGain.connect(this.masterGain);
 
       this.masterGain.connect(ctx.destination);
 
@@ -169,14 +243,16 @@ export class AudioEngine {
     if (this.listenersBound || typeof document === 'undefined') return;
     this.listenersBound = true;
 
+    subscribeVoiceState(() => this.emitSpeaking());
+
     document.addEventListener('visibilitychange', () => {
       const ctx = this.ctx;
-      if (!ctx) return;
       if (document.hidden) {
-        if (ctx.state === 'running') {
+        this.stopVoice();
+        if (ctx && ctx.state === 'running') {
           void ctx.suspend().catch(() => undefined);
         }
-      } else {
+      } else if (ctx) {
         const audio = useAppStore.getState().settings.audio;
         if (!audio.masterMuted && ctx.state === 'suspended') {
           void ctx.resume().catch(() => undefined);
@@ -196,11 +272,6 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Unlocks Web Audio and HTMLAudioElement on the first user gesture (required by iPadOS Safari).
-   * Also requests playback audioSession so silent-mode switches don't mute educational voiceovers.
-   * Safe to call repeatedly.
-   */
   public unlock(): void {
     try {
       const nav = navigator as NavigatorWithAudioSession;
@@ -230,50 +301,190 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Push latest volumes/mute flags from Zustand store into Web Audio gain nodes.
-   */
   public syncSettings(): void {
     const audio = useAppStore.getState().settings.audio;
-    setVoiceVolume(audio.masterMuted || audio.textOnlyMode ? 0 : audio.voiceVolume);
+    setVoiceMuted(audio.masterMuted);
+    setVoiceVolume(audio.masterMuted ? 0 : audio.voiceVolume);
 
-    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.ambientGain) return;
+    if (audio.masterMuted && this.isOrbiSpeaking()) {
+      this.stopVoice();
+    }
+
+    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.ambientGain || !this.voiceVolumeGain) {
+      return;
+    }
     const now = this.ctx.currentTime;
 
     const targetMaster = audio.masterMuted ? 0 : 1;
     const targetSfx = clamp01(audio.sfxVolume);
     const targetAmbient = clamp01(audio.ambientVolume);
+    const targetVoice = clamp01(audio.voiceVolume);
 
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.04);
+    this.masterGain.gain.setTargetAtTime(targetMaster, now, 0.03);
 
     this.sfxGain.gain.cancelScheduledValues(now);
     this.sfxGain.gain.setTargetAtTime(targetSfx, now, 0.04);
 
     this.ambientGain.gain.cancelScheduledValues(now);
     this.ambientGain.gain.setTargetAtTime(targetAmbient, now, 0.12);
+
+    this.voiceVolumeGain.gain.cancelScheduledValues(now);
+    this.voiceVolumeGain.gain.setTargetAtTime(targetVoice, now, 0.03);
   }
 
   private setDucking(mode: 'none' | 'voice' | 'dad'): void {
     if (!this.ctx || !this.ambientDuckGain || !this.sfxDuckGain) return;
     const now = this.ctx.currentTime;
-    const ambTarget = mode === 'dad' ? DUCK_DAD_GAIN : mode === 'voice' ? DUCK_VOICE_GAIN : 1;
-    const sfxTarget = mode === 'dad' ? DUCK_DAD_SFX_GAIN : 1;
+    const ambTarget =
+      mode === 'dad' ? DUCK_DAD_AMB_GAIN : mode === 'voice' ? DUCK_VOICE_AMB_GAIN : 1;
+    const sfxTarget =
+      mode === 'dad' ? DUCK_DAD_SFX_GAIN : mode === 'voice' ? DUCK_VOICE_SFX_GAIN : 1;
 
     this.ambientDuckGain.gain.cancelScheduledValues(now);
-    this.ambientDuckGain.gain.setTargetAtTime(ambTarget, now, mode === 'none' ? 0.35 : 0.1);
+    this.ambientDuckGain.gain.setTargetAtTime(ambTarget, now, mode === 'none' ? 0.35 : 0.08);
 
     this.sfxDuckGain.gain.cancelScheduledValues(now);
-    this.sfxDuckGain.gain.setTargetAtTime(sfxTarget, now, 0.08);
+    this.sfxDuckGain.gain.setTargetAtTime(sfxTarget, now, mode === 'none' ? 0.25 : 0.06);
   }
 
   private isDadPlaybackActive(): boolean {
-    return this.activeDadMessageId !== null && isVoicePlaying();
+    return this.activeDadMessageId !== null && this.isOrbiSpeaking();
+  }
+
+  private stopWebAudioVoice(reason: 'cut' | 'stop' = 'stop'): void {
+    const src = this.activeSource;
+    const prevKey = this.activeWebAudioKey;
+    const prevEnded = this.activeWebAudioOnEnded;
+
+    this.activeSource = null;
+    this.activeWebAudioKey = null;
+    this.activeWebAudioOnEnded = null;
+
+    if (src) {
+      src.onended = null;
+      const ctx = this.ctx;
+      const fade = this.voiceFadeGain;
+      if (ctx && fade) {
+        const now = ctx.currentTime;
+        fade.gain.cancelScheduledValues(now);
+        fade.gain.setValueAtTime(Math.max(0.0001, fade.gain.value), now);
+        fade.gain.linearRampToValueAtTime(0.0001, now + 0.032);
+        try {
+          src.stop(now + 0.036);
+        } catch {
+          try {
+            src.stop();
+          } catch {
+            // Already stopped.
+          }
+        }
+      } else {
+        try {
+          src.stop();
+        } catch {
+          // Already stopped.
+        }
+      }
+      if (prevKey) pushAudioLog(reason, prevKey);
+    }
+
+    if (this.webAudioPlaying) {
+      this.webAudioPlaying = false;
+      this.emitSpeaking();
+    }
+    prevEnded?.();
+  }
+
+  private async loadDecodedBuffer(url: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+    const cached = this.bufferCache.get(url);
+    if (cached) {
+      // Refresh LRU position
+      this.bufferCache.delete(url);
+      this.bufferCache.set(url, cached);
+      return cached;
+    }
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      const buf = await ctx.decodeAudioData(arr.slice(0));
+      this.bufferCache.set(url, buf);
+      if (this.bufferCache.size > MAX_BUFFER_CACHE) {
+        const oldestKey = this.bufferCache.keys().next().value;
+        if (oldestKey) this.bufferCache.delete(oldestKey);
+      }
+      return buf;
+    } catch {
+      return null;
+    }
+  }
+
+  private playBufferOnVoiceBus(
+    buf: AudioBuffer,
+    key: string,
+    token: number,
+    onEnded?: () => void
+  ): boolean {
+    const ctx = this.ctx;
+    const fade = this.voiceFadeGain;
+    if (!ctx || !fade || ctx.state !== 'running') return false;
+    if (this.voiceRequestToken !== token) return false;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const now = ctx.currentTime;
+    fade.gain.cancelScheduledValues(now);
+    fade.gain.setValueAtTime(1, now);
+
+    src.connect(fade);
+    this.activeSource = src;
+    this.activeWebAudioKey = key;
+    this.activeWebAudioOnEnded = onEnded ?? null;
+    this.webAudioPlaying = true;
+    pushAudioLog('play', key);
+    this.emitSpeaking();
+
+    src.onended = () => {
+      try {
+        src.disconnect();
+      } catch {
+        // Ignore disconnect errors.
+      }
+      if (this.activeSource !== src) return;
+      const endedCb = this.activeWebAudioOnEnded;
+      this.activeSource = null;
+      this.activeWebAudioKey = null;
+      this.activeWebAudioOnEnded = null;
+      this.webAudioPlaying = false;
+      pushAudioLog('end', key);
+      this.emitSpeaking();
+      endedCb?.();
+    };
+
+    try {
+      src.start(now);
+      return true;
+    } catch {
+      this.activeSource = null;
+      this.activeWebAudioKey = null;
+      this.activeWebAudioOnEnded = null;
+      this.webAudioPlaying = false;
+      this.emitSpeaking();
+      return false;
+    }
   }
 
   public playSfx(sfxId: string): void {
     const audio = useAppStore.getState().settings.audio;
     if (audio.masterMuted || audio.sfxVolume <= 0.001) return;
+
+    // Never tick/step loudly on top of active Orbi speech or Dad HQ message!
+    if ((sfxId === 'slider_tick' || sfxId === 'rover_step') && this.isOrbiSpeaking()) {
+      return;
+    }
 
     const ctx = this.ensureContext();
     if (!ctx || !this.sfxGain) return;
@@ -297,8 +508,6 @@ export class AudioEngine {
   ): void {
     const audio = useAppStore.getState().settings.audio;
     if (audio.masterMuted || audio.sfxVolume <= 0.001) return;
-
-    // Never interrupt an active Dad HQ message (P0 priority) with ordinary Orbi chirps.
     if (mood !== 'dad-transmission' && this.isDadPlaybackActive()) return;
 
     const ctx = this.ensureContext();
@@ -319,10 +528,6 @@ export class AudioEngine {
     synthOrbiMood(ctx, this.sfxGain, mood, options);
   }
 
-  /**
-   * Starts the procedural zero-download space ambient pad (2 detuned warm oscillators
-   * + subtle fifth harmonic through a slow LFO-modulated lowpass filter).
-   */
   public startAmbient(): void {
     if (this.ambientStarted) return;
     const ctx = this.ensureContext();
@@ -413,14 +618,14 @@ export class AudioEngine {
   }
 
   /**
-   * Plays a real Russian neural voiceover MP3 for Orbi by manifest key (`ORBI_VOICE_FILES`).
-   * Gracefully falls back to soft procedural beep-boop if missing, offline, or in text-only mode.
-   * Respects P0 priority for Dad HQ messages.
+   * Plays a real Russian MP3 voiceover for Orbi through Web Audio (works reliably with
+   * volume slider & Mute on iPadOS Safari), falling back cleanly to HTMLAudioElement.
    */
   public async playOrbiVoice(
     voiceId: string,
     fallbackMood: OrbiMood = 'idle',
-    onEnded?: () => void
+    onEnded?: () => void,
+    options?: PlayOrbiVoiceOptions
   ): Promise<void> {
     const audio = useAppStore.getState().settings.audio;
 
@@ -434,58 +639,86 @@ export class AudioEngine {
       return;
     }
 
-    if (audio.textOnlyMode || audio.voiceVolume <= 0.001) {
-      this.playOrbiMood(fallbackMood);
+    // textOnlyMode suppresses ONLY automatic voiceovers — manual clicks always play!
+    if ((!options?.manual && audio.textOnlyMode) || audio.voiceVolume <= 0.001) {
+      if (!options?.skipChirp) {
+        this.playOrbiMood(fallbackMood);
+      }
       onEnded?.();
       return;
     }
 
     const relPath = ORBI_VOICE_FILES[voiceId];
     if (!relPath) {
-      // Zero-404 graceful fallback: never request an unknown audio path.
       this.playOrbiMood(fallbackMood);
       onEnded?.();
       return;
     }
 
+    this.clearDelayTimer();
     const token = ++this.voiceRequestToken;
     const url = resolveBundledUrl(relPath);
-    const introMood: OrbiMood =
-      fallbackMood === 'happy' || fallbackMood === 'amazed' ? 'happy' : 'curious';
 
-    // Very soft short intro chirp before neural speech begins.
-    this.playOrbiMood(introMood, { gainScale: INTRO_CHIRP_GAIN_SCALE, skipCooldown: true });
+    // Stop any previous voice cleanly (logged as 'cut' only if it was actually mid-speech)
+    if (this.webAudioPlaying) {
+      this.stopWebAudioVoice('cut');
+    }
+    if (isVoicePlaying()) {
+      pushAudioLog('cut', getCurrentVoiceKey());
+      stopVoicePlayer();
+    }
+
     this.setDucking('voice');
 
-    let fellBack = false;
-    const started = await playBlobOrUrl(
-      url,
-      audio.voiceVolume,
-      () => {
-        if (this.voiceRequestToken === token && !this.activeDadMessageId) {
-          this.setDucking('none');
-        }
-        onEnded?.();
-      },
-      {
-        key: voiceId,
-        onError: () => {
-          if (this.voiceRequestToken !== token || fellBack) return;
-          fellBack = true;
-          this.playOrbiMood(fallbackMood, { skipCooldown: true });
-        },
+    // Optional soft chirp for celebratory lines — delayed so it NEVER overlaps syllable 1!
+    const shouldChirp = options?.skipChirp === false;
+    if (shouldChirp) {
+      const introMood: OrbiMood =
+        fallbackMood === 'happy' || fallbackMood === 'amazed' ? 'happy' : 'curious';
+      this.playOrbiMood(introMood, { gainScale: INTRO_CHIRP_GAIN_SCALE, skipCooldown: true });
+      await new Promise<void>((resolve) => {
+        this.delayTimer = window.setTimeout(() => {
+          this.delayTimer = null;
+          resolve();
+        }, INTRO_CHIRP_DELAY_MS);
+      });
+      if (this.voiceRequestToken !== token) return;
+    }
+
+    const finishCleanup = () => {
+      if (this.voiceRequestToken === token && !this.activeDadMessageId) {
+        this.setDucking('none');
       }
-    );
+      onEnded?.();
+    };
+
+    // Preferred path: Web Audio API (full volume slider + instant mute on iPadOS Safari)
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      const buf = await this.loadDecodedBuffer(url, ctx);
+      if (this.voiceRequestToken !== token) return;
+      if (buf && this.playBufferOnVoiceBus(buf, voiceId, token, finishCleanup)) {
+        return;
+      }
+    }
+
+    // Fallback path: shared HTMLAudioElement (still respects masterMuted via el.muted)
+    let fellBack = false;
+    pushAudioLog('play', voiceId);
+    const started = await playBlobOrUrl(url, audio.voiceVolume, finishCleanup, {
+      key: voiceId,
+      onError: () => {
+        if (this.voiceRequestToken !== token || fellBack) return;
+        fellBack = true;
+        this.playOrbiMood(fallbackMood, { skipCooldown: true });
+      },
+    });
 
     if (!started && this.voiceRequestToken === token && !this.activeDadMessageId) {
       this.setDucking('none');
     }
   }
 
-  /**
-   * Plays a direct voiceover URL (resolved safely against import.meta.env.BASE_URL when relative).
-   * Respects mute, text-only mode, and P0 priority for Dad HQ messages.
-   */
   public async playOrbiVoiceByUrl(
     url: string,
     key: string,
@@ -503,21 +736,31 @@ export class AudioEngine {
       return false;
     }
 
+    this.clearDelayTimer();
     const token = ++this.voiceRequestToken;
     const resolvedUrl = resolveBundledUrl(url);
+
+    if (this.webAudioPlaying) this.stopWebAudioVoice('cut');
     this.setDucking('voice');
 
-    const started = await playBlobOrUrl(
-      resolvedUrl,
-      audio.voiceVolume,
-      () => {
-        if (this.voiceRequestToken === token && !this.activeDadMessageId) {
-          this.setDucking('none');
-        }
-        onEnded?.();
-      },
-      { key }
-    );
+    const finishCleanup = () => {
+      if (this.voiceRequestToken === token && !this.activeDadMessageId) {
+        this.setDucking('none');
+      }
+      onEnded?.();
+    };
+
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'running') {
+      const buf = await this.loadDecodedBuffer(resolvedUrl, ctx);
+      if (this.voiceRequestToken !== token) return false;
+      if (buf && this.playBufferOnVoiceBus(buf, key, token, finishCleanup)) {
+        return true;
+      }
+    }
+
+    pushAudioLog('play', key);
+    const started = await playBlobOrUrl(resolvedUrl, audio.voiceVolume, finishCleanup, { key });
 
     if (!started && this.voiceRequestToken === token && !this.activeDadMessageId) {
       this.setDucking('none');
@@ -528,19 +771,23 @@ export class AudioEngine {
 
   /**
    * Plays a personal voice message from Dad ("ЦУП") at P0 priority.
-   * Ducks ambient by -14dB and plays the warm radio chime beforehand.
+   * Ignores textOnlyMode so Dad's voice ALWAYS works! Waits for radio chime to finish first.
    */
   public async playDadMessage(msg: DadMessageSpec, onEnded?: () => void): Promise<boolean> {
     this.unlock();
     const audio = useAppStore.getState().settings.audio;
 
-    if (audio.masterMuted || audio.textOnlyMode || audio.voiceVolume <= 0.001) {
+    if (audio.masterMuted || audio.voiceVolume <= 0.001) {
       this.playOrbiMood('dad-transmission');
       onEnded?.();
       return false;
     }
 
+    this.clearDelayTimer();
     const token = ++this.voiceRequestToken;
+    if (this.webAudioPlaying) this.stopWebAudioVoice('cut');
+    if (isVoicePlaying()) stopVoicePlayer();
+
     this.activeDadMessageId = msg.id;
     this.setDucking('dad');
     this.playOrbiMood('dad-transmission', { skipCooldown: true });
@@ -552,9 +799,7 @@ export class AudioEngine {
       source = resolveBundledUrl(msg.storageKey);
     }
 
-    if (this.voiceRequestToken !== token) {
-      return false;
-    }
+    if (this.voiceRequestToken !== token) return false;
 
     if (!source) {
       this.activeDadMessageId = null;
@@ -563,20 +808,29 @@ export class AudioEngine {
       return false;
     }
 
-    const started = await playBlobOrUrl(
-      source,
-      audio.voiceVolume,
-      () => {
-        if (this.activeDadMessageId === msg.id) {
-          this.activeDadMessageId = null;
-        }
-        if (this.voiceRequestToken === token) {
-          this.setDucking('none');
-        }
-        onEnded?.();
-      },
-      { key: `dad:${msg.id}` }
-    );
+    // Wait briefly so warm radio chime never collides with Dad's first word
+    await new Promise<void>((resolve) => {
+      this.delayTimer = window.setTimeout(() => {
+        this.delayTimer = null;
+        resolve();
+      }, DAD_CHIME_DELAY_MS);
+    });
+    if (this.voiceRequestToken !== token) return false;
+
+    const finishDad = () => {
+      if (this.activeDadMessageId === msg.id) {
+        this.activeDadMessageId = null;
+      }
+      if (this.voiceRequestToken === token) {
+        this.setDucking('none');
+      }
+      onEnded?.();
+    };
+
+    pushAudioLog('play', `dad:${msg.id}`);
+    const started = await playBlobOrUrl(source, audio.voiceVolume, finishDad, {
+      key: `dad:${msg.id}`,
+    });
 
     if (!started) {
       if (this.activeDadMessageId === msg.id) {
@@ -591,31 +845,36 @@ export class AudioEngine {
   }
 
   public stopVoice(): void {
+    this.clearDelayTimer();
     this.voiceRequestToken += 1;
     this.activeDadMessageId = null;
-    stopVoicePlayer();
+    if (this.webAudioPlaying) {
+      this.stopWebAudioVoice('stop');
+    }
+    if (isVoicePlaying()) {
+      pushAudioLog('stop', getCurrentVoiceKey());
+      stopVoicePlayer();
+    }
     this.setDucking('none');
   }
 
   public isPlayingVoice(): boolean {
-    return isVoicePlaying();
+    return this.isOrbiSpeaking();
   }
 
   public isOrbiSpeaking(): boolean {
-    return isVoicePlaying();
+    return this.webAudioPlaying || isVoicePlaying();
   }
 
   public getCurrentVoiceKey(): string | null {
-    return getCurrentVoiceKey();
+    return this.activeWebAudioKey ?? getCurrentVoiceKey();
   }
 
   public subscribeSpeaking(cb: (speaking: boolean) => void): () => void {
-    let last = isVoicePlaying();
-    return subscribeVoiceState((playing) => {
-      if (playing === last) return;
-      last = playing;
-      cb(playing);
-    });
+    this.speakingListeners.add(cb);
+    return () => {
+      this.speakingListeners.delete(cb);
+    };
   }
 }
 

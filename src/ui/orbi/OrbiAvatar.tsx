@@ -560,64 +560,68 @@ export function OrbiAvatar({
         {!isPortrait && (
           <>
             {/* Viewer-Left Arm */}
-            <motion.g
-              style={{ transformOrigin: '68px 124px' }}
-              animate={
-                isHappy
-                  ? { rotate: reducedMotion ? 132 : [126, 138, 126] }
-                  : isCurious
-                    ? { rotate: 42 }
-                    : isThinking
-                      ? { rotate: 8 }
-                      : { rotate: 16 }
-              }
-              transition={
-                isHappy && !reducedMotion
-                  ? { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }
-                  : { duration: 0.45, ease: 'easeOut' }
-              }
-            >
-              {/* Undersuit shoulder joint */}
-              <circle cx="68" cy="126" r="9.5" fill={`url(#${id('suit')})`} />
-              {/* Upper arm ceramic */}
-              <rect x="57" y="128" width="21" height="22" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
-              {/* Elbow */}
-              <circle cx="67.5" cy="152" r="7.5" fill={`url(#${id('suit')})`} />
-              {/* Forearm gauntlet */}
-              <rect x="56.5" y="153" width="22" height="23" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
-              {/* Brass cuff */}
-              <rect x="56" y="170" width="23" height="5" rx="2.5" fill={`url(#${id('brass-band')})`} stroke="#7D5A1C" strokeWidth="1.1" />
-              {/* Friendly rounded open hand */}
-              <ellipse cx="67.5" cy="182" rx="9.5" ry="8.5" fill={`url(#${id('suit')})`} stroke="#162034" strokeWidth="1.2" />
-              <ellipse cx="67.5" cy="181" rx="5.5" ry="3.8" fill="#46608D" opacity="0.55" />
-            </motion.g>
+            <g transform="translate(68 124)">
+              <motion.g
+                style={{ transformOrigin: '0px 0px' }}
+                animate={
+                  isHappy
+                    ? { rotate: reducedMotion ? 132 : [126, 138, 126] }
+                    : isCurious
+                      ? { rotate: 42 }
+                      : isThinking
+                        ? { rotate: 8 }
+                        : { rotate: 16 }
+                }
+                transition={
+                  isHappy && !reducedMotion
+                    ? { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }
+                    : { duration: 0.45, ease: 'easeOut' }
+                }
+              >
+                {/* Undersuit shoulder joint */}
+                <circle cx="0" cy="2" r="9.5" fill={`url(#${id('suit')})`} />
+                {/* Upper arm ceramic */}
+                <rect x="-11" y="4" width="21" height="22" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
+                {/* Elbow */}
+                <circle cx="-0.5" cy="28" r="7.5" fill={`url(#${id('suit')})`} />
+                {/* Forearm gauntlet */}
+                <rect x="-11.5" y="29" width="22" height="23" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
+                {/* Brass cuff */}
+                <rect x="-12" y="46" width="23" height="5" rx="2.5" fill={`url(#${id('brass-band')})`} stroke="#7D5A1C" strokeWidth="1.1" />
+                {/* Friendly rounded open hand */}
+                <ellipse cx="-0.5" cy="58" rx="9.5" ry="8.5" fill={`url(#${id('suit')})`} stroke="#162034" strokeWidth="1.2" />
+                <ellipse cx="-0.5" cy="57" rx="5.5" ry="3.8" fill="#46608D" opacity="0.55" />
+              </motion.g>
+            </g>
 
             {/* Viewer-Right Arm */}
-            <motion.g
-              style={{ transformOrigin: '152px 124px' }}
-              animate={
-                isHappy
-                  ? { rotate: reducedMotion ? -132 : [-126, -138, -126] }
-                  : isThinking
-                    ? { rotate: -135 }
-                    : isCurious
-                      ? { rotate: -18 }
-                      : { rotate: -16 }
-              }
-              transition={
-                isHappy && !reducedMotion
-                  ? { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }
-                  : { duration: 0.45, ease: 'easeOut' }
-              }
-            >
-              <circle cx="152" cy="126" r="9.5" fill={`url(#${id('suit')})`} />
-              <rect x="142" y="128" width="21" height="22" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
-              <circle cx="152.5" cy="152" r="7.5" fill={`url(#${id('suit')})`} />
-              <rect x="141.5" y="153" width="22" height="23" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
-              <rect x="141" y="170" width="23" height="5" rx="2.5" fill={`url(#${id('brass-band')})`} stroke="#7D5A1C" strokeWidth="1.1" />
-              <ellipse cx="152.5" cy="182" rx="9.5" ry="8.5" fill={`url(#${id('suit')})`} stroke="#162034" strokeWidth="1.2" />
-              <ellipse cx="152.5" cy="181" rx="5.5" ry="3.8" fill="#46608D" opacity="0.55" />
-            </motion.g>
+            <g transform="translate(152 124)">
+              <motion.g
+                style={{ transformOrigin: '0px 0px' }}
+                animate={
+                  isHappy
+                    ? { rotate: reducedMotion ? -132 : [-126, -138, -126] }
+                    : isThinking
+                      ? { rotate: -135 }
+                      : isCurious
+                        ? { rotate: -18 }
+                        : { rotate: -16 }
+                }
+                transition={
+                  isHappy && !reducedMotion
+                    ? { duration: 1.1, repeat: Infinity, ease: 'easeInOut' }
+                    : { duration: 0.45, ease: 'easeOut' }
+                }
+              >
+                <circle cx="0" cy="2" r="9.5" fill={`url(#${id('suit')})`} />
+                <rect x="-10" y="4" width="21" height="22" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
+                <circle cx="0.5" cy="28" r="7.5" fill={`url(#${id('suit')})`} />
+                <rect x="-10.5" y="29" width="22" height="23" rx="9" fill={`url(#${id('ceramic')})`} stroke="#8F8573" strokeWidth="1.6" />
+                <rect x="-11" y="46" width="23" height="5" rx="2.5" fill={`url(#${id('brass-band')})`} stroke="#7D5A1C" strokeWidth="1.1" />
+                <ellipse cx="0.5" cy="58" rx="9.5" ry="8.5" fill={`url(#${id('suit')})`} stroke="#162034" strokeWidth="1.2" />
+                <ellipse cx="0.5" cy="57" rx="5.5" ry="3.8" fill="#46608D" opacity="0.55" />
+              </motion.g>
+            </g>
           </>
         )}
 

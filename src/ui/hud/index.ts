@@ -8,3 +8,6 @@ export type { ObjectInspectHudProps } from './ObjectInspectHud';
 
 export { WorldModeDock } from './WorldModeDock';
 export type { WorldModeDockProps } from './WorldModeDock';
+
+export { LabProgressBadge } from './LabProgressBadge';
+export type { LabProgressBadgeProps } from './LabProgressBadge';

@@ -87,7 +87,7 @@ export function computeCraterImpact(input: CraterImpactInput): CraterImpactResul
   const diameterM = Math.round(140 * Math.pow(sizeMult, 1.25) * Math.pow(speedMult, 1.15) * angleEfficiency);
   const depthM = Math.round(diameterM * (0.19 - (input.size === 3 ? 0.03 : 0)));
   const ejectaRadiusM = Math.round(diameterM * (isOblique ? 1.72 : 1.62));
-  const hasCentralPeak = diameterM >= 220;
+  const hasCentralPeak = diameterM >= 200; // >= 20 km on displayed lunar scale (geologically accurate!)
 
   // Oblique cosmic impact behaves like a rapid explosion — stays almost circular!
   const roundness = isOblique

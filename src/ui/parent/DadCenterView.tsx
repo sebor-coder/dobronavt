@@ -20,6 +20,7 @@ import { audioEngine } from '@/audio/AudioEngine';
 import {
   clearAllDadAudio,
   deleteDadAudioBlob,
+  getDadAudioBlob,
   saveDadAudioBlob,
 } from '@/audio/dadMessageStore';
 import { BRANCH_META } from '@/data/branches';
@@ -50,6 +51,8 @@ const MESSAGE_TARGETS: { id: DadMessageSpec['targetBodyId']; label: string }[] =
 ];
 
 const RESET_HOLD_MS = 3000;
+const MAX_RECORD_SECONDS = 60;
+const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export function DadCenterView() {
   const profile = useAppStore((s) => s.profile);
@@ -91,6 +94,7 @@ export function DadCenterView() {
   const importInputRef = useRef<HTMLInputElement>(null);
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
 
   // Double-protected Reset state (dialog + 3s hold)
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
@@ -102,8 +106,20 @@ export function DadCenterView() {
     return () => {
       if (recordTimerRef.current !== null) window.clearInterval(recordTimerRef.current);
       if (resetRafRef.current !== null) cancelAnimationFrame(resetRafRef.current);
+      if (recorderRef.current) {
+        recorderRef.current.onstop = null;
+        if (recorderRef.current.state !== 'inactive') {
+          try {
+            recorderRef.current.stop();
+          } catch {
+            // ignore stop errors during unmount
+          }
+        }
+        recorderRef.current = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
       }
     };
   }, []);
@@ -159,9 +175,15 @@ export function DadCenterView() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const supportsMp4 =
+        typeof MediaRecorder.isTypeSupported === 'function' &&
+        MediaRecorder.isTypeSupported('audio/mp4');
+      const recorder = supportsMp4
+        ? new MediaRecorder(stream, { mimeType: 'audio/mp4' })
+        : new MediaRecorder(stream);
       recorderRef.current = recorder;
       const startedAt = Date.now();
+      const targetAtStart = targetId;
 
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
@@ -174,27 +196,45 @@ export function DadCenterView() {
           window.clearInterval(recordTimerRef.current);
           recordTimerRef.current = null;
         }
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const preferredMime =
+          typeof MediaRecorder.isTypeSupported === 'function' &&
+          MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : ((chunksRef.current[0] as Blob | undefined)?.type || 'audio/mp4');
+        const blob = new Blob(chunksRef.current, { type: preferredMime });
         const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-        const id = `dad-${targetId}-${Date.now().toString(36)}`;
+        const id = `dad-${targetAtStart}-${Date.now().toString(36)}`;
         const storageKey = id;
-        try {
-          await saveDadAudioBlob(storageKey, blob);
-          const targetLabel =
-            MESSAGE_TARGETS.find((t) => t.id === targetId)?.label ?? targetId;
-          addDadMessage({
-            id,
-            targetBodyId: targetId,
-            title: `Послание для «${targetLabel}»`,
-            recordedAt: new Date().toISOString(),
-            durationSec,
-            sourceType: 'indexeddb_blob',
-            storageKey,
-          });
-          setAudioStatus(`Сохранено голосовое сообщение (${durationSec} с).`);
-        } catch {
+        const ok = await saveDadAudioBlob(storageKey, blob);
+        if (!ok) {
           setAudioStatus('Не удалось сохранить запись в локальное хранилище iPad.');
+          setIsRecording(false);
+          setRecordSeconds(0);
+          return;
         }
+
+        // Delete previous stored audio blob for the same target slot when overwriting
+        const existingMsgs = useAppStore
+          .getState()
+          .dadMessages.filter((m) => m.targetBodyId === targetAtStart);
+        for (const old of existingMsgs) {
+          if (old.sourceType === 'indexeddb_blob' && old.storageKey !== storageKey) {
+            void deleteDadAudioBlob(old.storageKey).catch(() => {});
+          }
+        }
+
+        const targetLabel =
+          MESSAGE_TARGETS.find((t) => t.id === targetAtStart)?.label ?? targetAtStart;
+        addDadMessage({
+          id,
+          targetBodyId: targetAtStart,
+          title: `Послание для «${targetLabel}»`,
+          recordedAt: new Date().toISOString(),
+          durationSec,
+          sourceType: 'indexeddb_blob',
+          storageKey,
+        });
+        setAudioStatus(`Сохранено голосовое сообщение (${durationSec} с).`);
         setIsRecording(false);
         setRecordSeconds(0);
       };
@@ -203,7 +243,13 @@ export function DadCenterView() {
       setIsRecording(true);
       setRecordSeconds(0);
       recordTimerRef.current = window.setInterval(() => {
-        setRecordSeconds((s) => s + 1);
+        setRecordSeconds((s) => {
+          const next = s + 1;
+          if (next >= MAX_RECORD_SECONDS) {
+            window.setTimeout(() => stopRecording(), 0);
+          }
+          return Math.min(next, MAX_RECORD_SECONDS);
+        });
       }, 1000);
     } catch {
       setAudioStatus(
@@ -223,23 +269,37 @@ export function DadCenterView() {
     e.target.value = '';
     if (!file) return;
     setAudioStatus(null);
-    const id = `dad-${targetId}-${Date.now().toString(36)}`;
-    try {
-      await saveDadAudioBlob(id, file);
-      const targetLabel = MESSAGE_TARGETS.find((t) => t.id === targetId)?.label ?? targetId;
-      addDadMessage({
-        id,
-        targetBodyId: targetId,
-        title: `Аудио для «${targetLabel}»`,
-        recordedAt: new Date().toISOString(),
-        durationSec: 0,
-        sourceType: 'indexeddb_blob',
-        storageKey: id,
-      });
-      setAudioStatus(`Файл «${file.name}» загружен в ЦУП!`);
-    } catch {
-      setAudioStatus('Не удалось сохранить аудиофайл в локальное хранилище.');
+    if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
+      setAudioStatus('Файл слишком большой (максимум 10 МБ). Выберите короткое послание.');
+      return;
     }
+    const id = `dad-${targetId}-${Date.now().toString(36)}`;
+    const ok = await saveDadAudioBlob(id, file);
+    if (!ok) {
+      setAudioStatus('Не удалось сохранить аудиофайл в локальное хранилище.');
+      return;
+    }
+
+    const existingMsgs = useAppStore
+      .getState()
+      .dadMessages.filter((m) => m.targetBodyId === targetId);
+    for (const old of existingMsgs) {
+      if (old.sourceType === 'indexeddb_blob' && old.storageKey !== id) {
+        void deleteDadAudioBlob(old.storageKey).catch(() => {});
+      }
+    }
+
+    const targetLabel = MESSAGE_TARGETS.find((t) => t.id === targetId)?.label ?? targetId;
+    addDadMessage({
+      id,
+      targetBodyId: targetId,
+      title: `Аудио для «${targetLabel}»`,
+      recordedAt: new Date().toISOString(),
+      durationSec: 0,
+      sourceType: 'indexeddb_blob',
+      storageKey: id,
+    });
+    setAudioStatus(`Файл «${file.name}» загружен в ЦУП!`);
   }
 
   async function handleDeleteMessage(msg: DadMessageSpec) {
@@ -313,34 +373,45 @@ export function DadCenterView() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          <CockpitButton
-            variant="secondary"
-            size="sm"
-            icon={<RefreshCw size={16} />}
-            onClick={async () => {
-              try {
-                if ('caches' in window) {
-                  const keys = await window.caches.keys();
-                  await Promise.all(keys.map((k) => window.caches.delete(k)));
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex items-center gap-2">
+            <CockpitButton
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={16} />}
+              onClick={async () => {
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                  setUpdateNotice('Сейчас нет сети — приложение работает офлайн.');
+                  window.setTimeout(() => setUpdateNotice(null), 3200);
+                  return;
                 }
-                if ('serviceWorker' in navigator) {
-                  const regs = await navigator.serviceWorker.getRegistrations();
-                  await Promise.all(regs.map((r) => r.unregister()));
+                setUpdateNotice(null);
+                try {
+                  if ('caches' in window) {
+                    const keys = await window.caches.keys();
+                    await Promise.all(keys.map((k) => window.caches.delete(k)));
+                  }
+                  if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map((r) => r.unregister()));
+                  }
+                } catch {
+                  // ignore cache cleanup errors
                 }
-              } catch {
-                // ignore cache cleanup errors
-              }
-              const cleanUrl = `${window.location.origin}${window.location.pathname}?_r=${Date.now()}`;
-              window.location.replace(cleanUrl);
-            }}
-            className="min-h-[40px] px-3 text-[13px]"
-          >
-            Обновить
-          </CockpitButton>
-          <span className="tabular-nums rounded-full border border-[#B8C6E0]/25 bg-[#141E36]/80 px-3.5 py-2 text-[13px] font-bold text-[#B8C6E0]">
-            v{APP_VERSION}
-          </span>
+                const cleanUrl = `${window.location.origin}${window.location.pathname}?_r=${Date.now()}`;
+                window.location.replace(cleanUrl);
+              }}
+              className="min-h-[48px] px-3.5 text-[13px]"
+            >
+              Обновить
+            </CockpitButton>
+            <span className="tabular-nums rounded-full border border-[#B8C6E0]/25 bg-[#141E36]/80 px-3.5 py-2 text-[13px] font-bold text-[#B8C6E0]">
+              v{APP_VERSION}
+            </span>
+          </div>
+          {updateNotice && (
+            <span className="text-[12px] font-semibold text-[#FFD78A]">{updateNotice}</span>
+          )}
         </div>
       </header>
 
@@ -786,6 +857,10 @@ export function DadCenterView() {
                 <div>Штампов: <strong>{backupPreview.stampsCount}</strong></div>
                 <div>Сессий в Радаре: <strong>{backupPreview.sessionsCount}</strong></div>
               </div>
+              <p className="rounded-[12px] border border-[#FFA94D]/40 bg-[#FFA94D]/12 px-3.5 py-2.5 text-[13px] font-medium leading-snug text-[#FFD78A]">
+                Голосовые аудиофайлы хранятся только локально в IndexedDB на исходном iPad и не
+                переносятся в JSON-файле. Недостающие записи будут пропущены.
+              </p>
               <div className="flex justify-end gap-2.5">
                 <CockpitButton
                   variant="secondary"
@@ -798,10 +873,24 @@ export function DadCenterView() {
                   variant="primary"
                   size="md"
                   onClick={() => {
-                    importBackupData(backupPreview.envelope.data);
-                    setCaptainDraft(backupPreview.captainName);
-                    setBackupPreview(null);
-                    audioEngine.syncSettings();
+                    void (async () => {
+                      const rawData = backupPreview.envelope.data;
+                      const keptMessages: DadMessageSpec[] = [];
+                      for (const msg of rawData.dadMessages ?? []) {
+                        if (msg.sourceType === 'indexeddb_blob') {
+                          const blob = await getDadAudioBlob(msg.storageKey);
+                          if (!blob) continue;
+                        }
+                        keptMessages.push(msg);
+                      }
+                      importBackupData({
+                        ...rawData,
+                        dadMessages: keptMessages,
+                      });
+                      setCaptainDraft(backupPreview.captainName);
+                      setBackupPreview(null);
+                      audioEngine.syncSettings();
+                    })();
                   }}
                 >
                   Восстановить
@@ -853,7 +942,6 @@ export function DadCenterView() {
                   onPointerDown={startResetHold}
                   onPointerUp={cancelResetHold}
                   onPointerCancel={cancelResetHold}
-                  onPointerLeave={cancelResetHold}
                   onContextMenu={(e) => e.preventDefault()}
                   className="font-display relative min-h-[60px] w-full cursor-pointer overflow-hidden rounded-[18px] border border-[#FF6B57]/60 bg-[#3A1E24] text-[17px] font-bold text-[#FFB5A8]"
                   style={{ touchAction: 'none' }}

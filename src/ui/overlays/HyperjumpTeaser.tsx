@@ -88,7 +88,7 @@ export function HyperjumpTeaser() {
                 icon={<ArrowLeft size={22} />}
                 onClick={goToMap}
               >
-                Карта
+                В космос
               </CockpitButton>
             </div>
           </div>

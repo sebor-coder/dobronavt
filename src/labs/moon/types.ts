@@ -39,6 +39,7 @@ export interface MoonLabState {
   resetNonce: number;
   craterCount: number;
   triedCraterMode: boolean;
+  triedOblique: boolean;
   lastCrater: CraterImpactResult | null;
   lastDiameterKm: number | null;
   lastRoundnessPct: number | null;
@@ -67,6 +68,7 @@ export const DEFAULT_MOON_STATE: MoonLabState = {
   resetNonce: 0,
   craterCount: 0,
   triedCraterMode: false,
+  triedOblique: false,
   lastCrater: null,
   lastDiameterKm: null,
   lastRoundnessPct: null,
@@ -87,8 +89,9 @@ export const CRATER_SPEED_LABELS: Record<CraterSpeedTier, string> = {
 };
 
 export function craterMetersToDisplayKm(diameterM: number): number {
-  // Scale educational crater probe to realistic planetary meteorite crater (~0.6 - 4.8 km)
-  return Number(Math.max(0.5, diameterM / 100).toFixed(1));
+  // Scale educational crater probe to planetary meteorite crater (~5 - 40 km)
+  // so central peak formation (>= 20 km) matches real lunar geology!
+  return Number(Math.max(4, Math.min(44, diameterM / 10)).toFixed(1));
 }
 
 export function readMoonState(raw: Record<string, unknown>): MoonLabState {
@@ -121,6 +124,7 @@ export function readMoonState(raw: Record<string, unknown>): MoonLabState {
     resetNonce: typeof raw.resetNonce === 'number' ? raw.resetNonce : 0,
     craterCount: typeof raw.craterCount === 'number' ? raw.craterCount : 0,
     triedCraterMode: Boolean(raw.triedCraterMode),
+    triedOblique: Boolean(raw.triedOblique),
     lastCrater: (raw.lastCrater as CraterImpactResult | null) ?? null,
     lastDiameterKm: typeof raw.lastDiameterKm === 'number' ? raw.lastDiameterKm : null,
     lastRoundnessPct: typeof raw.lastRoundnessPct === 'number' ? raw.lastRoundnessPct : null,

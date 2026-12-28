@@ -195,7 +195,7 @@ export function simulateOrbitLaunch(input: OrbitSimInput): OrbitSimResult {
   } else if (isBoosterEscape) {
     accelScale = clamp(2.18 + (thrustFactor - 0.95) * 0.45, 2.12, 2.55);
   } else if (isVertical) {
-    accelScale = clamp(1.42 + (thrustFactor - 0.7) * 0.28, 1.32, 1.72);
+    accelScale = clamp(1.24 + (thrustFactor - 0.7) * 0.22, 1.18, 1.48);
   } else if (input.engine === 'light') {
     accelScale = clamp(1.24 + (thrustFactor - 0.6) * 0.25, 1.18, 1.46);
   }
@@ -287,10 +287,7 @@ export function simulateOrbitLaunch(input: OrbitSimInput): OrbitSimResult {
     if (isMidOrbitSweetSpot && !burning && altRatio >= 0.24) {
       break;
     }
-    // Stop vertical test cleanly at high arc apex / return
-    if (isVertical && !burning && i > 65 && r > EARTH_RADIUS + 0.52) {
-      break;
-    }
+    // Let vertical tests rise to apogee and fall cleanly back toward Earth surface (zero teleport!)
     // Stop if trajectory returns to Earth surface after rising
     if (i > 10 && r < EARTH_RADIUS + 0.004) {
       break;

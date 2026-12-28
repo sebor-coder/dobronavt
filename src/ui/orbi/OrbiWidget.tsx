@@ -27,14 +27,6 @@ const WAVE_BARS = [
   { id: 'b4', color: '#FFD166', heights: [5, 11, 6], duration: 0.52, delay: 0.08 },
 ] as const;
 
-function readHasTappedOrbi(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(ORBI_TAPPED_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 function writeHasTappedOrbi(): void {
   try {
     if (typeof window !== 'undefined') {
@@ -127,12 +119,9 @@ export function OrbiWidget({
 
   const [isSpeaking, setIsSpeaking] = useState(() => audioEngine.isOrbiSpeaking());
   const [isPlayingDad, setIsPlayingDad] = useState(false);
-  const [hasTappedOrbi, setHasTappedOrbi] = useState(() => readHasTappedOrbi());
 
   const isPlayingDadRef = useRef(false);
   isPlayingDadRef.current = isPlayingDad;
-
-  const lastSpokenBubbleIdRef = useRef<string | null>(null);
 
   const bubbleVoiceId = readBubbleVoiceId(orbiBubble as { voiceId?: string } | null);
   const contextBodyId = bodyId !== undefined ? bodyId : activeView === 'map' ? null : selectedBodyId;
@@ -144,30 +133,14 @@ export function OrbiWidget({
   const hasUnreadDadMsg = Boolean(dadMsg && !dadMsg.listenedAt);
 
   // Subscribe to global speaking state (real MP3 / Dad audio playback).
+  // NOTE: Auto-play of orbiBubble is owned strictly by the single global
+  // OrbiAudioCoordinator in App.tsx so view transitions NEVER replay old speech!
   useEffect(() => {
     setIsSpeaking(audioEngine.isOrbiSpeaking());
     return audioEngine.subscribeSpeaking(setIsSpeaking);
   }, []);
 
-  // Auto-play each new orbiBubble with a voiceId (or direct audioUrl) exactly ONCE.
-  useEffect(() => {
-    if (!orbiBubble) return;
-    if (lastSpokenBubbleIdRef.current === orbiBubble.id) return;
-
-    const voiceId = readBubbleVoiceId(orbiBubble as { voiceId?: string });
-    if (voiceId) {
-      lastSpokenBubbleIdRef.current = orbiBubble.id;
-      void audioEngine.playOrbiVoice(voiceId, orbiBubble.mood);
-      return;
-    }
-
-    if (orbiBubble.audioUrl) {
-      lastSpokenBubbleIdRef.current = orbiBubble.id;
-      void audioEngine.playOrbiVoiceByUrl(orbiBubble.audioUrl, orbiBubble.id);
-    }
-  }, [orbiBubble]);
-
-  // Auto-dismiss compact speech bubble ONLY when Orbi is NOT speaking (4500ms after speech ends).
+  // Auto-dismiss compact speech bubble ONLY when Orbi is NOT speaking.
   useEffect(() => {
     if (!orbiBubble || isSpeaking || isPlayingDad) return;
     const timer = window.setTimeout(() => {
@@ -189,16 +162,13 @@ export function OrbiWidget({
     ? 'dad-transmission'
     : orbiBubble?.mood ?? (hasUnreadDadMsg ? 'dad-transmission' : 'idle');
 
-  const markOrbiTapped = () => {
-    if (!hasTappedOrbi) {
-      setHasTappedOrbi(true);
-      writeHasTappedOrbi();
-    }
-  };
-
   const handleTapOrbi = () => {
     audioEngine.unlock();
-    markOrbiTapped();
+    writeHasTappedOrbi();
+    // Never interrupt active discovery speech or Dad's voice with a generic hint!
+    if (isSpeaking || isPlayingDad) {
+      return;
+    }
     if (onTapHint) {
       onTapHint();
       return;
@@ -245,7 +215,10 @@ export function OrbiWidget({
     }
 
     if (bubbleVoiceId) {
-      void audioEngine.playOrbiVoice(bubbleVoiceId, orbiBubble.mood);
+      void audioEngine.playOrbiVoice(bubbleVoiceId, orbiBubble.mood, undefined, {
+        manual: true,
+        skipChirp: true,
+      });
       return;
     }
 
@@ -262,6 +235,21 @@ export function OrbiWidget({
     audioEngine.playOrbiMood(orbiBubble.mood, { skipCooldown: true });
   };
 
+  const handleBubbleBodyTap = () => {
+    if (!orbiBubble) return;
+    audioEngine.unlock();
+    // Tapping bubble text NEVER cuts off active speech! If silent, replay the line gently.
+    if (isSpeaking || isPlayingDad) return;
+    if (bubbleVoiceId) {
+      void audioEngine.playOrbiVoice(bubbleVoiceId, orbiBubble.mood, undefined, {
+        manual: true,
+        skipChirp: true,
+      });
+    } else if (orbiBubble.audioUrl) {
+      void audioEngine.playOrbiVoiceByUrl(orbiBubble.audioUrl, orbiBubble.id);
+    }
+  };
+
   const handleDismissBubble = () => {
     audioEngine.playSfx('ui_tap');
     if (isSpeaking && !isPlayingDad) {
@@ -275,10 +263,10 @@ export function OrbiWidget({
 
   return (
     <div
-      className={`pointer-events-none fixed bottom-4 left-4 z-30 flex items-end gap-3 sm:bottom-6 sm:left-6 ${className}`}
+      className={`pointer-events-none fixed z-30 flex items-end gap-3 ${className}`}
       style={{
-        paddingBottom: 'env(safe-area-inset-bottom)',
-        paddingLeft: 'env(safe-area-inset-left)',
+        bottom: 'max(28px, calc(env(safe-area-inset-bottom) + 12px))',
+        left: 'max(24px, env(safe-area-inset-left))',
       }}
     >
       {/* Orbi floating medallion button (>= 76x76px tactile touch target) */}
@@ -339,25 +327,10 @@ export function OrbiWidget({
             />
           </button>
         </div>
-
-        {/* Non-intrusive tiny caption badge until the user taps Orbi for the first time */}
-        <AnimatePresence>
-          {!hasTappedOrbi && (
-            <motion.span
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
-              animate={{ opacity: 0.92, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 2 }}
-              transition={{ duration: 0.25 }}
-              className="pointer-events-none mt-1 rounded-full border border-[#45E6F5]/35 bg-[#0F182D]/82 px-2 py-0.5 text-[11px] font-semibold tracking-[0.02em] text-[#BEEAF7] shadow-sm backdrop-blur-sm"
-            >
-              Подсказка
-            </motion.span>
-          )}
-        </AnimatePresence>
       </div>
 
       {/* Beside Orbi: Speech Bubble (stacked above Dad HQ button when both visible) */}
-      <div className="flex max-w-[min(420px,46vw)] flex-col items-start gap-2 pb-1">
+      <div className="flex max-w-[min(360px,40vw)] flex-col items-start gap-2 pb-1">
         <AnimatePresence mode="wait">
           {orbiBubble && !isFactOverlayOpen && (
             <motion.div
@@ -381,38 +354,38 @@ export function OrbiWidget({
                     onClick={handleReplayOrStopBubbleVoice}
                     aria-label={isSpeaking || isPlayingDad ? 'Остановить озвучку' : 'Повторить озвучку'}
                     title={isSpeaking || isPlayingDad ? 'Стоп' : 'Повторить'}
-                    className={`mt-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-transform active:scale-92 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+                    className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-transform active:scale-92 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                       isSpeaking || isPlayingDad
                         ? 'border-[#FFD166]/70 bg-[#FFD166]/18 text-[#FFD166]'
                         : 'border-[#45E6F5]/45 bg-[#45E6F5]/14 text-[#7CECF7] hover:bg-[#45E6F5]/22'
                     }`}
                   >
                     {isSpeaking || isPlayingDad ? (
-                      <Square className="h-3.5 w-3.5 fill-current" />
+                      <Square className="h-4 w-4 fill-current" />
                     ) : (
-                      <Volume2 className="h-4 w-4" />
+                      <Volume2 className="h-5 w-5" />
                     )}
                   </button>
                 )}
 
                 <button
                   type="button"
-                  onClick={handleDismissBubble}
-                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left transition-opacity hover:opacity-95"
-                  title="Нажми, чтобы скрыть"
+                  onClick={handleBubbleBodyTap}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center self-center text-left transition-opacity hover:opacity-95"
+                  title={isSpeaking ? 'Орби говорит' : 'Нажми, чтобы послушать ещё раз'}
                 >
-                  <span className="text-[14px] leading-[1.35] font-medium tracking-[0.01em]">{orbiBubble.text}</span>
+                  <span className="text-[15px] leading-[1.35] font-medium tracking-[0.01em]">{orbiBubble.text}</span>
                 </button>
 
-                <div className="mt-0.5 flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   {isSpeaking && <VoiceWaveBars reducedMotion={reducedMotion} />}
                   <button
                     type="button"
                     onClick={handleDismissBubble}
                     aria-label="Скрыть сообщение"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[#8FA2C4] transition-colors hover:bg-white/10 hover:text-white"
+                    className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[#8FA2C4] transition-colors hover:bg-white/10 hover:text-white"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
               </div>

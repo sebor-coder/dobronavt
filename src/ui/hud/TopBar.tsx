@@ -26,7 +26,7 @@ export interface TopBarProps {
 }
 
 const HOLD_DURATION_MS = 3000;
-const MOVE_CANCEL_PX = 12;
+const MOVE_CANCEL_PX = 24;
 const RING_RADIUS = 22;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -58,15 +58,39 @@ export function TopBar({
   const [holdProgress, setHoldProgress] = useState(0);
   const [showTooltip, setShowTooltip] = useState(false);
   const rafRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const completedRef = useRef(false);
   const tooltipTimerRef = useRef<number | null>(null);
 
+  function completeHold() {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    startTimeRef.current = null;
+    startPosRef.current = null;
+    setHoldProgress(0);
+    audioEngine.unlock();
+    audioEngine.playSfx('ui_tap');
+    openParentalGate(true);
+  }
+
   function cancelHold(showShortTapHint = false) {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
+    }
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
     }
     const wasShort =
       showShortTapHint &&
@@ -92,32 +116,31 @@ export function TopBar({
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
       if (tooltipTimerRef.current !== null) window.clearTimeout(tooltipTimerRef.current);
     };
   }, []);
 
   function handleGearPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     completedRef.current = false;
     startTimeRef.current = performance.now();
     startPosRef.current = { x: e.clientX, y: e.clientY };
     setShowTooltip(false);
 
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+    holdTimerRef.current = window.setTimeout(completeHold, HOLD_DURATION_MS);
+
     const tick = (now: number) => {
-      if (startTimeRef.current === null) return;
+      if (startTimeRef.current === null || completedRef.current) return;
       const elapsed = now - startTimeRef.current;
       const progress = Math.min(1, elapsed / HOLD_DURATION_MS);
       setHoldProgress(progress);
 
       if (progress >= 1) {
-        completedRef.current = true;
-        rafRef.current = null;
-        startTimeRef.current = null;
-        startPosRef.current = null;
-        setHoldProgress(0);
-        audioEngine.unlock();
-        audioEngine.playSfx('ui_tap');
-        openParentalGate(true);
+        completeHold();
         return;
       }
       rafRef.current = requestAnimationFrame(tick);
@@ -157,7 +180,7 @@ export function TopBar({
               <Compass size={20} strokeWidth={2.2} />
             </span>
             <div className="leading-tight">
-              <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#B8C6E0]">
+              <div className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#B8C6E0]">
                 {rankTitle}
               </div>
               <div className="font-display max-w-[180px] truncate text-[17px] font-bold text-[#F4F7FC]">

@@ -10,7 +10,7 @@ import { readEarthIssState } from './types';
 
 // Layout tuned so the right glass dock never covers Earth/orbit and MissionBanner sits cleanly above
 const EARTH_CX = -0.92;
-const EARTH_CY = -0.38;
+const EARTH_CY = -0.56;
 const EARTH_RADIUS = 1.26;
 const ORBIT_RING_RADIUS = EARTH_RADIUS * 1.24;
 
@@ -19,12 +19,61 @@ const ESCAPE_BEACON_COUNT = 24;
 const PREVIEW_POINTS = 28;
 const COUNTDOWN_BEAT_SEC = 0.65;
 
-// Module-level scratch objects — ZERO allocations inside useFrame
+// Module-level scratch objects & colors — ZERO allocations inside useFrame
 const _dir = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _quat = new THREE.Quaternion();
 const _toCenter = new THREE.Vector3();
 const _arrowEnd = new THREE.Vector3();
+
+const COLOR_BEACON_GOLD = new THREE.Color('#FFD166');
+const COLOR_BEACON_MINT = new THREE.Color('#2EE6A6');
+const COLOR_BEACON_CYAN = new THREE.Color('#4FD8F7');
+const COLOR_BEACON_AMBER = new THREE.Color('#FFB534');
+
+function createIssLabelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Rounded dark pill background with bright cyan border
+    const x = 16;
+    const y = 14;
+    const w = canvas.width - 32;
+    const h = canvas.height - 28;
+    const r = 34;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(11, 23, 46, 0.9)';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(79, 216, 247, 0.92)';
+    ctx.stroke();
+
+    ctx.font = '800 44px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#EAF7FF';
+    ctx.fillText('МКС', canvas.width / 2, canvas.height / 2 + 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 // Earth copy without PlanetRenderer's built-in ISS so we show our prominent interactive ISS
 const EARTH_LAB_SPEC: CelestialBodySpec = {
@@ -77,6 +126,7 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
   const rescueRingRef = useRef<THREE.Group | null>(null);
   const dockRingRef = useRef<THREE.Mesh | null>(null);
   const issGroupRef = useRef<THREE.Group | null>(null);
+  const issLabelRef = useRef<THREE.Sprite | null>(null);
   const issBeaconMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const gravityConeRef = useRef<THREE.Mesh | null>(null);
   const escapeBeaconsRef = useRef<THREE.Points | null>(null);
@@ -113,6 +163,7 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
     lastLandX: EARTH_CX,
     lastLandY: EARTH_CY + EARTH_RADIUS,
     outcomeAngle: Math.PI * 0.5,
+    outcomeRadius: ORBIT_RING_RADIUS,
   });
 
   // Pre-allocated lines, geometries & materials (disposed on unmount)
@@ -189,6 +240,13 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
+    });
+    const issLabelTex = createIssLabelTexture();
+    const issLabelMat = new THREE.SpriteMaterial({
+      map: issLabelTex,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
     });
 
     // Rocket primitives
@@ -322,6 +380,8 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
       issSolarMat,
       issBeaconMat,
       issHaloMat,
+      issLabelTex,
+      issLabelMat,
       noseConeGeo,
       probeBodyGeo,
       cargoBodyGeo,
@@ -383,6 +443,8 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
       resources.issSolarMat.dispose();
       resources.issBeaconMat.dispose();
       resources.issHaloMat.dispose();
+      resources.issLabelTex.dispose();
+      resources.issLabelMat.dispose();
       resources.noseConeGeo.dispose();
       resources.probeBodyGeo.dispose();
       resources.cargoBodyGeo.dispose();
@@ -429,7 +491,7 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
 
     for (let i = 0; i < PREVIEW_POINTS; i++) {
       const t = i / (PREVIEW_POINTS - 1);
-      const dist = t * 1.45;
+      const dist = t * 1.12;
       // Curve gently rightward mimicking gravity turn
       const bend = t * t * (1 - sinA * 0.6) * 0.72;
       arr[i * 3] = startX + cosA * dist + bend;
@@ -500,23 +562,24 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
     // 1. Orbit mini-ISS smoothly around Earth
     const issSpeed = anim.phaseLocal === 'finished' && s.lastOutcome === 'orbit' ? 0.22 : 0.34;
     anim.issAngle -= dtRaw * issSpeed;
+    const issX = EARTH_CX + Math.cos(anim.issAngle) * ORBIT_RING_RADIUS;
+    const issY = EARTH_CY + Math.sin(anim.issAngle) * ORBIT_RING_RADIUS;
     if (issGroupRef.current) {
-      issGroupRef.current.position.set(
-        EARTH_CX + Math.cos(anim.issAngle) * ORBIT_RING_RADIUS,
-        EARTH_CY + Math.sin(anim.issAngle) * ORBIT_RING_RADIUS,
-        0.18
-      );
+      issGroupRef.current.position.set(issX, issY, 0.18);
       issGroupRef.current.rotation.z = anim.issAngle + Math.PI * 0.5;
+    }
+    if (issLabelRef.current) {
+      issLabelRef.current.position.set(issX, issY + 0.32, 0.35);
     }
 
     // Welcome beacon pulse on ISS (bright warm gold pulse on successful orbit!)
     if (issBeaconMatRef.current) {
       const pulse = Math.sin(anim.timeAccum * (s.lastOutcome === 'orbit' && anim.phaseLocal === 'finished' ? 5.5 : 3.2));
       if (s.lastOutcome === 'orbit' && anim.phaseLocal === 'finished') {
-        issBeaconMatRef.current.color.set(pulse > 0 ? '#FFD166' : '#2EE6A6');
+        issBeaconMatRef.current.color.copy(pulse > 0 ? COLOR_BEACON_GOLD : COLOR_BEACON_MINT);
         resources.issHaloMat.opacity = 0.42 + pulse * 0.22;
       } else {
-        issBeaconMatRef.current.color.set(pulse > 0.2 ? '#4FD8F7' : '#FFB534');
+        issBeaconMatRef.current.color.copy(pulse > 0.2 ? COLOR_BEACON_CYAN : COLOR_BEACON_AMBER);
         resources.issHaloMat.opacity = 0;
       }
     }
@@ -712,6 +775,7 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
         anim.lastLandX = rx;
         anim.lastLandY = ry;
         anim.outcomeAngle = Math.atan2(ry - EARTH_CY, rx - EARTH_CX);
+        anim.outcomeRadius = Math.hypot(rx - EARTH_CX, ry - EARTH_CY);
 
         if (flameRef.current) flameRef.current.visible = false;
 
@@ -760,13 +824,14 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
     // 5. Finished phase gentle living loops
     if (anim.phaseLocal === 'finished') {
       if (s.lastOutcome === 'orbit') {
-        // Align rocket happily beside ISS along the orbital ring!
-        const companionAngle = anim.issAngle + 0.26;
-        const ox = EARTH_CX + Math.cos(companionAngle) * ORBIT_RING_RADIUS;
-        const oy = EARTH_CY + Math.sin(companionAngle) * ORBIT_RING_RADIUS;
+        // Continue orbiting smoothly from anim.outcomeAngle — ZERO teleport snap!
+        anim.outcomeAngle -= dtRaw * issSpeed;
+        anim.outcomeRadius += (ORBIT_RING_RADIUS - anim.outcomeRadius) * Math.min(1, dtRaw * 2.5);
+        const ox = EARTH_CX + Math.cos(anim.outcomeAngle) * anim.outcomeRadius;
+        const oy = EARTH_CY + Math.sin(anim.outcomeAngle) * anim.outcomeRadius;
         if (rocketRootRef.current) {
           rocketRootRef.current.position.set(ox, oy, 0.2);
-          rocketRootRef.current.rotation.z = companionAngle;
+          rocketRootRef.current.rotation.z = anim.outcomeAngle - Math.PI;
         }
         updateGravityArrow(ox, oy);
         if (dockRingRef.current) {
@@ -902,6 +967,14 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
           position={[0, 0, 0.02]}
         />
       </group>
+
+      {/* Upright crisp 3D CanvasTexture label for ISS (no drei <Html>) */}
+      <sprite
+        ref={issLabelRef}
+        material={resources.issLabelMat}
+        scale={[0.88, 0.33, 1]}
+        renderOrder={10}
+      />
 
       {/* PhET vectors & trajectory trail */}
       <primitive object={resources.previewLine} />

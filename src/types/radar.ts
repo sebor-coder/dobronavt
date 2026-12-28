@@ -45,6 +45,7 @@ export interface InterestRadarState {
   visitExperimentCounts: Record<string, number>;
   lastEventAtByKey: Record<string, number>;
   dadConfirmedSparks: DadConfirmedSpark[];
+  totalSessionsCount?: number;
 }
 
 export interface InterestRadarSnapshot {

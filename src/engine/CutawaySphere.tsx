@@ -128,9 +128,10 @@ export function CutawaySphere({
   const photonMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        color: '#FFF9D6',
+        color: '#FFF6C2',
         transparent: true,
         opacity: 0.96,
+        toneMapped: false,
       }),
     []
   );
@@ -172,13 +173,18 @@ export function CutawaySphere({
         item.borderEdgeGeo?.dispose();
         item.coreHaloGeo?.dispose();
       }
+    };
+  }, [layerGeometries, highlightMat, coreHaloMat]);
+
+  useEffect(() => {
+    return () => {
       wedgeGeo.dispose();
       photonGeo.dispose();
       photonMat.dispose();
       highlightMat.dispose();
       coreHaloMat.dispose();
     };
-  }, [layerGeometries, wedgeGeo, photonGeo, photonMat, highlightMat, coreHaloMat]);
+  }, [wedgeGeo, photonGeo, photonMat, highlightMat, coreHaloMat]);
 
   useFrame((state, delta) => {
     if (paused) return;
@@ -218,7 +224,8 @@ export function CutawaySphere({
     if (showPhoton && photonRef.current && p > 0.35) {
       photonPhaseRef.current = (photonPhaseRef.current + dt * 0.24) % 1;
       const t = photonPhaseRef.current;
-      const rNow = radius * (0.1 + t * 0.94);
+      // Start photon outside the bright white core border (0.28) so it never looks like a grey dot inside the core
+      const rNow = radius * (0.28 + t * 0.74);
       const zig = Math.sin(t * Math.PI * 10) * radius * 0.045 * (1 - t * 0.7);
       const yLift = (t - 0.1) * radius * 0.18 + Math.cos(t * Math.PI * 7) * radius * 0.03;
       SCRATCH_VEC.copy(WEDGE_OPEN_DIR).multiplyScalar(rNow);
@@ -235,6 +242,8 @@ export function CutawaySphere({
 
   const handleLayerPointerDown = (layerId: string) => (e: ThreeEvent<MouseEvent>) => {
     if (!isOpen) return;
+    // Ignore drag-releases when rotating the 3D cutaway planet
+    if (e.delta > 8) return;
     e.stopPropagation();
     onSelectLayer(layerId);
   };

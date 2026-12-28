@@ -11,7 +11,7 @@ export const MIN_RADAR_TOTAL = 15;
 export const FULL_LAB_TARGET = 40;
 export const MAX_RECENT_SESSIONS = 7;
 
-const EXPERIMENT_COOLDOWN_MS = 10_000;
+const EXPERIMENT_COOLDOWN_MS = 4_000;
 const COMPARE_COOLDOWN_MS = 15_000;
 const FACT_MIN_DWELL_MS = 4_000;
 const DEEP_MIN_DWELL_MS = 5_000;
@@ -41,6 +41,7 @@ export function createInitialRadarState(sessionId: string): InterestRadarState {
     visitExperimentCounts: {},
     lastEventAtByKey: {},
     dadConfirmedSparks: [],
+    totalSessionsCount: 1,
   };
 }
 
@@ -81,6 +82,7 @@ function addPoints(
 
   const sessions = [...state.recentSessions];
   let idx = sessions.findIndex((s) => s.sessionId === sessionId);
+  let totalSessionsCount = state.totalSessionsCount ?? sessions.length;
   if (idx === -1) {
     sessions.push({
       sessionId,
@@ -88,6 +90,7 @@ function addPoints(
       scores: createEmptyBranchScores(),
     });
     idx = sessions.length - 1;
+    totalSessionsCount += 1;
   }
   const current = sessions[idx];
   sessions[idx] = {
@@ -102,6 +105,7 @@ function addPoints(
     ...state,
     allTime,
     recentSessions: sessions,
+    totalSessionsCount,
   });
 }
 
@@ -229,8 +233,9 @@ export function computeRadarSnapshot(state: InterestRadarState): InterestRadarSn
   for (const branch of INTEREST_BRANCH_IDS) {
     const recentVal = state.recent[branch] ?? 0;
     const allTimeVal = state.allTime[branch] ?? 0;
+    const totalSessions = Math.max(state.recentSessions.length, state.totalSessionsCount ?? 0);
     const weighted =
-      state.recentSessions.length <= MAX_RECENT_SESSIONS
+      totalSessions <= MAX_RECENT_SESSIONS
         ? allTimeVal
         : 0.6 * recentVal + 0.4 * allTimeVal;
     weightedScores[branch] = weighted;

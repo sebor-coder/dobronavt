@@ -14,12 +14,7 @@ if (typeof window !== 'undefined' && import.meta.env.PROD && 'serviceWorker' in 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshing) return;
       refreshing = true;
-      const store = useAppStore.getState();
-      if (store.activeView === 'onboarding') {
-        window.location.reload();
-      } else {
-        store.setSwUpdateReady(true);
-      }
+      useAppStore.getState().setSwUpdateReady(true);
     });
 
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;

@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { BookOpen, LocateFixed, Move } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
 import { CELESTIAL_BODIES } from '@/data/celestial';
+import { getOrbiLine } from '@/data/orbiScripts';
 import { mapLabelDomRefs, mapLabelHoveredId } from '@/engine/mapLabelProjection';
 import { resetSolarMapCamera } from '@/engine/SolarMapScene';
 import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
@@ -16,6 +17,8 @@ export function MapHud() {
   const sayOrbi = useAppStore((s) => s.sayOrbi);
   const logbook = useAppStore((s) => s.logbook);
   const hasRotatedMap = useAppStore((s) => s.hasRotatedMap);
+  const hyperjumpCelebrationPending = useAppStore((s) => s.hyperjumpCelebrationPending);
+  const clearHyperjumpCelebration = useAppStore((s) => s.clearHyperjumpCelebration);
 
   const solarBodies = useMemo(
     () => CELESTIAL_BODIES.filter((b) => b.mapZone === 'solar_system'),
@@ -29,6 +32,15 @@ export function MapHud() {
     (sum, entry) => sum + entry.earnedStampIds.length,
     0
   );
+
+  useEffect(() => {
+    if (!hyperjumpCelebrationPending) return;
+    audioEngine.unlock();
+    audioEngine.playSfx('hyperjump');
+    const line = getOrbiLine('map_hyperjump_ready');
+    sayOrbi(line.text, line.mood, 'map_hyperjump_ready');
+    clearHyperjumpCelebration();
+  }, [hyperjumpCelebrationPending, sayOrbi, clearHyperjumpCelebration]);
 
   function handleOrbiHint() {
     audioEngine.unlock();
@@ -67,17 +79,17 @@ export function MapHud() {
               }}
               className={[
                 'flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold tracking-wide shadow-lg select-none cursor-pointer',
-                'border backdrop-blur-md transition-[background-color,border-color,box-shadow,color] duration-150',
+                'border transition-[background-color,border-color,box-shadow,color] duration-150',
                 'hover:border-[#5CE0FF] hover:bg-[#162756]/95 hover:text-white hover:shadow-[0_0_18px_rgba(79,216,247,0.5)]',
                 isStamped
-                  ? 'border-[#4FD8F7]/60 bg-[#0F193A]/88 text-[#F2F6FF]'
-                  : 'border-[#7BA0D4]/48 bg-[#0F193A]/84 text-[#EEF4FF]',
+                  ? 'border-[#4FD8F7]/60 bg-[#0F193A]/92 text-[#F2F6FF]'
+                  : 'border-[#7BA0D4]/48 bg-[#0F193A]/92 text-[#EEF4FF]',
               ].join(' ')}
               style={{
                 position: 'fixed',
                 left: 0,
                 top: 0,
-                minHeight: '42px',
+                minHeight: '48px',
                 opacity: 0,
                 pointerEvents: 'none',
                 willChange: 'transform',
@@ -107,7 +119,7 @@ export function MapHud() {
             text={
               allDone
                 ? 'Все 4 миссии выполнены! Нажми «Гиперпрыжок» сверху!'
-                : `Задание: Выполни опыты во всех 4 мирах (${coreCount}/4) — нажми на любую планету!`
+                : 'Задание: Выполни опыты во всех 4 мирах — нажми на любую планету!'
             }
           />
         </div>

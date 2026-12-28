@@ -41,6 +41,9 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
   const currentFact = !isDeepTab ? body.factCards[tabIndex] : null;
   const activeCardId = isDeepTab ? body.deepCard.id : currentFact?.id ?? '';
 
+  const activeCardIdRef = useRef(activeCardId);
+  activeCardIdRef.current = activeCardId;
+
   // Subscribe to live voiceover playback state from AudioEngine
   useEffect(() => {
     return audioEngine.subscribeSpeaking((speaking) => {
@@ -51,22 +54,25 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
   useEffect(() => {
     if (isOpen) {
       setTabIndex(Math.min(Math.max(0, initialTabIndex), body.factCards.length));
-    } else {
+    } else if (activeCardIdRef.current && audioEngine.getCurrentVoiceKey() === activeCardIdRef.current) {
       audioEngine.stopVoice();
     }
   }, [isOpen, initialTabIndex, body.id, body.factCards.length]);
 
-  // Stop voice on unmount
+  // Stop voice on unmount only if this overlay owns the currently playing card voice
   useEffect(() => {
     return () => {
-      audioEngine.stopVoice();
+      const id = activeCardIdRef.current;
+      if (id && audioEngine.getCurrentVoiceKey() === id) {
+        audioEngine.stopVoice();
+      }
     };
   }, []);
 
-  // Stop voice automatically when switching cards + track honest dwell time
+  // Stop previous card voice when switching tabs + track honest dwell time
   useEffect(() => {
     if (!isOpen) return;
-    audioEngine.stopVoice();
+    const thisCardId = activeCardId;
     tabEnteredAtRef.current = Date.now();
 
     if (currentFact) {
@@ -91,10 +97,14 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
 
     return () => {
       window.clearTimeout(timer);
+      if (thisCardId && audioEngine.getCurrentVoiceKey() === thisCardId) {
+        audioEngine.stopVoice();
+      }
     };
   }, [
     isOpen,
     tabIndex,
+    activeCardId,
     body.id,
     body.primaryBranch,
     isDeepTab,
@@ -106,19 +116,24 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
 
   function handleClose() {
     audioEngine.unlock();
-    audioEngine.stopVoice();
+    if (activeCardId && audioEngine.getCurrentVoiceKey() === activeCardId) {
+      audioEngine.stopVoice();
+    }
     audioEngine.playSfx('ui_tap');
     setFactOverlayOpen(false);
   }
 
   function handleListenToggle() {
     audioEngine.unlock();
-    if (isSpeaking) {
+    if (isSpeaking && activeCardId && audioEngine.getCurrentVoiceKey() === activeCardId) {
       audioEngine.stopVoice();
       return;
     }
     if (!activeCardId) return;
-    void audioEngine.playOrbiVoice(activeCardId, isDeepTab ? 'curious' : 'happy');
+    void audioEngine.playOrbiVoice(activeCardId, isDeepTab ? 'curious' : 'happy', undefined, {
+      manual: true,
+      skipChirp: true,
+    });
   }
 
   return (
@@ -131,7 +146,8 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={handleClose}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#060A1A]/76 backdrop-blur-md px-6 py-6"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-start justify-center bg-[#060A1A]/74 px-6 pt-4 pb-6 backdrop-blur-md"
+          style={{ top: 'max(84px, calc(env(safe-area-inset-top) + 64px))' }}
         >
           <motion.aside
             key="fact-card-overlay"
@@ -272,17 +288,15 @@ export function FactCardOverlay({ body, initialTabIndex = 0 }: FactCardOverlayPr
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   {!isDeepTab && currentFact?.termTag ? (
                     <span
-                      className="inline-flex items-center rounded-full border px-3 py-1 text-[13px] font-bold"
+                      className="inline-flex items-center rounded-full border bg-[#0F172B]/90 px-3.5 py-1.5 text-[14px] font-bold text-[#F4F7FC]"
                       style={{
-                        borderColor: `${branchColor}55`,
-                        backgroundColor: `${branchColor}18`,
-                        color: branchColor,
+                        borderColor: `${branchColor}75`,
                       }}
                     >
-                      Слово: {currentFact.termTag}
+                      Слово: <span className="ml-1 text-[#FFE8A3]">{currentFact.termTag}</span>
                     </span>
                   ) : isDeepTab ? (
-                    <span className="inline-flex items-center rounded-full border border-[#FFD166]/45 bg-[#FFD166]/14 px-3 py-1 text-[13px] font-bold text-[#FFD166]">
+                    <span className="inline-flex items-center rounded-full border border-[#FFD166]/55 bg-[#0F172B]/90 px-3.5 py-1.5 text-[14px] font-bold text-[#FFE8A3]">
                       Подумай вместе с папой!
                     </span>
                   ) : (

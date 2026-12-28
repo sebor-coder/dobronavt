@@ -18,7 +18,10 @@ import asyncio
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -51,6 +54,7 @@ def clean_text_for_tts(text: str) -> str:
     t = t.replace("—", ", ")
     t = t.replace("−", "минус ")
     t = t.replace("°C", " градусов")
+    t = t.replace("км/ч", "километров в час")
     t = t.replace("≈", "примерно ")
     t = re.sub(r"\s+,", ",", t)
     t = re.sub(r",\s*,", ",", t)
@@ -232,16 +236,64 @@ async def main() -> None:
             entries.append((key, fname))
             continue
 
-        chunks = split_into_chunks(text, max_chars=155 if args.provider == "gtts" else 120)
-        combined = bytearray()
-        for ch in chunks:
-            if args.provider == "gtts":
-                combined.extend(fetch_gtts_chunk(ch))
-                time.sleep(0.08)
-            else:
-                combined.extend(await synth_edge_chunk(ch))
+        # Google Translate TTS rejects queries > ~200 chars (HTTP 400), so chunk at 155
+        # and concat cleanly via ffmpeg (PATH or imageio_ffmpeg) into ONE valid MP3 stream!
+        max_chars = 155 if args.provider == "gtts" else 220
+        chunks = split_into_chunks(text, max_chars=max_chars)
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            try:
+                import imageio_ffmpeg  # type: ignore[import-untyped]
+                ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                ffmpeg_bin = None
 
-        out_path.write_bytes(bytes(combined))
+        if len(chunks) == 1:
+            data = fetch_gtts_chunk(chunks[0]) if args.provider == "gtts" else await synth_edge_chunk(chunks[0])
+            if args.provider == "gtts":
+                time.sleep(0.08)
+            out_path.write_bytes(data)
+        elif ffmpeg_bin:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                part_paths: list[Path] = []
+                for idx, ch in enumerate(chunks):
+                    part = tmp_path / f"part_{idx}.mp3"
+                    data = fetch_gtts_chunk(ch) if args.provider == "gtts" else await synth_edge_chunk(ch)
+                    if args.provider == "gtts":
+                        time.sleep(0.08)
+                    part.write_bytes(data)
+                    part_paths.append(part)
+                list_file = tmp_path / "concat.txt"
+                list_file.write_text(
+                    "\n".join(f"file '{p.as_posix()}'" for p in part_paths),
+                    encoding="utf-8",
+                )
+                subprocess.run(
+                    [
+                        ffmpeg_bin,
+                        "-y",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "concat",
+                        "-safe",
+                        "0",
+                        "-i",
+                        str(list_file),
+                        "-c",
+                        "copy",
+                        str(out_path),
+                    ],
+                    check=True,
+                )
+        else:
+            # Fallback if ffmpeg is unavailable: synthesize single whole utterance to keep MP3 valid
+            data = fetch_gtts_chunk(text) if args.provider == "gtts" else await synth_edge_chunk(text)
+            if args.provider == "gtts":
+                time.sleep(0.08)
+            out_path.write_bytes(data)
+
         cache[key] = digest
         generated += 1
         entries.append((key, fname))

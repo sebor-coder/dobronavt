@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Html } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -9,22 +8,149 @@ import {
 import type { MiniLabSceneProps } from '@/types/lab';
 import { craterMetersToDisplayKm, readMoonState } from './types';
 
-// Layout shifted left-center so right glass dock (272px) never covers controls/target
+// Layout shifted left-center so right glass dock (278px) never covers controls/target
 const EARTH_PAD_X = -2.25;
 const MOON_PAD_X = -0.15;
-const PAD_Y = -1.35;
+const PAD_Y = -1.08;
 const DROP_HEIGHT = 2.08;
 const DROP_SLOWMO = 1.65; // slightly slower so 7-year-olds clearly see simultaneous landing
 
 const CRATER_PATCH_X = -0.88;
-const CRATER_PATCH_Y = -0.78;
+const CRATER_PATCH_Y = -1.02;
 const CRATER_PATCH_SIZE = 7.2;
 const CRATER_SEGMENTS = 64;
 const MAX_CRATERS = 6;
 const EJECTA_COUNT = 150;
+const CRATER_MAX_TARGET_R = 2.4;
+const TRAJ_VERTICAL_HEIGHT = 2.05;
+const TRAJ_OBLIQUE_HEIGHT = 1.65;
+const TRAJ_OBLIQUE_OFFSET_X = -2.35;
 
 // Module-level scratch objects — ZERO allocations inside useFrame
 const _tmpVec = new THREE.Vector3();
+
+interface PillLabelSpec {
+  texture: THREE.CanvasTexture;
+  material: THREE.SpriteMaterial;
+  scaleX: number;
+  scaleY: number;
+}
+
+function createPillLabel(
+  text: string,
+  opts: {
+    bg: string;
+    border?: string;
+    color: string;
+    fontSize?: number;
+    bold?: boolean;
+    worldHeight?: number;
+    borderWidth?: number;
+  }
+): PillLabelSpec {
+  const fontSize = opts.fontSize ?? 32;
+  const weight = opts.bold === false ? '600' : '800';
+  const font = `${weight} ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const padX = Math.round(fontSize * 0.85);
+  const padY = Math.round(fontSize * 0.42);
+  const borderWidth = opts.border ? (opts.borderWidth ?? 4) : 0;
+
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d');
+  const textWidth = mCtx
+    ? (() => {
+        mCtx.font = font;
+        return mCtx.measureText(text).width;
+      })()
+    : text.length * fontSize * 0.58;
+
+  const cw = Math.ceil(textWidth + padX * 2 + borderWidth * 2);
+  const ch = Math.ceil(fontSize + padY * 2 + borderWidth * 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const r = Math.min(ch / 2, ch * 0.5);
+    const x = borderWidth / 2;
+    const y = borderWidth / 2;
+    const w = cw - borderWidth;
+    const h = ch - borderWidth;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+
+    ctx.fillStyle = opts.bg;
+    ctx.fill();
+    if (opts.border && borderWidth > 0) {
+      ctx.lineWidth = borderWidth;
+      ctx.strokeStyle = opts.border;
+      ctx.stroke();
+    }
+
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = opts.color;
+    ctx.fillText(text, cw / 2, ch / 2 + 1);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  const worldHeight = opts.worldHeight ?? 0.34;
+  const scaleY = worldHeight;
+  const scaleX = worldHeight * (cw / ch);
+
+  return { texture, material, scaleX, scaleY };
+}
+
+function createCircularAlphaMap(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, size, size);
+    const half = size / 2;
+    const worldHalf = CRATER_PATCH_SIZE / 2; // 3.6
+    // Smoothly round/fade edges beyond r = 3.15 so no square corners show in space
+    const innerR = (3.0 / worldHalf) * half;
+    const outerR = (3.55 / worldHalf) * half;
+    const grad = ctx.createRadialGradient(half, half, innerR, half, half, outerR);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.55, '#D8D8D8');
+    grad.addColorStop(1, '#000000');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(half, half, outerR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
 
 function seededRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -193,34 +319,36 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
   const probeRef = useRef<THREE.Mesh | null>(null);
   const seismicRingRef = useRef<THREE.Mesh | null>(null);
   const ejectaPointsRef = useRef<THREE.Points | null>(null);
+  const syncBadgeRef = useRef<THREE.Sprite | null>(null);
 
   // Imperative animation tracking (zero setState inside useFrame!)
+  // Initialize nonces with CURRENT state values to prevent phantom auto-runs on re-entry.
   const animRef = useRef({
-    lastDropNonce: 0,
+    lastDropNonce: state.dropNonce,
     dropActive: false,
     dropElapsed: 0,
     dropHammerThudded: false,
     dropFinishFired: false,
-    lastJumpNonce: 0,
+    lastJumpNonce: state.jumpNonce,
     jumpActive: false,
     jumpElapsed: 0,
     jumpFinishFired: false,
-    lastProbeNonce: 0,
+    lastProbeNonce: state.probeNonce,
     probeActive: false,
     probeElapsed: 0,
     probeImpactFired: false,
     probeStartX: 0,
-    probeStartY: 3.2,
+    probeStartY: TRAJ_VERTICAL_HEIGHT,
     probeStartZ: 0,
     probeTargetX: 0,
     probeTargetZ: 0,
     probeDuration: 0.72,
-    lastResetNonce: 0,
+    lastResetNonce: state.resetNonce,
     ejectaActive: false,
     ejectaElapsed: 0,
     seismicActive: false,
     seismicElapsed: 0,
-    craterCountLocal: 0,
+    craterCountLocal: state.craterCount,
     timeAccum: 0,
   });
 
@@ -231,23 +359,27 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
     const padRimGeo = new THREE.TorusGeometry(0.87, 0.025, 10, 48);
     const earthPadMat = new THREE.MeshStandardMaterial({
       color: '#2E6F5E',
-      roughness: 0.75,
-      metalness: 0.12,
+      emissive: '#17665E',
+      emissiveIntensity: 0.52,
+      roughness: 0.72,
+      metalness: 0.14,
     });
     const earthRimMat = new THREE.MeshBasicMaterial({
       color: '#38D9F5',
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.96,
     });
     const moonPadMat = new THREE.MeshStandardMaterial({
       color: '#7B818C',
-      roughness: 0.92,
-      metalness: 0.05,
+      emissive: '#2A4E48',
+      emissiveIntensity: 0.1,
+      roughness: 0.88,
+      metalness: 0.08,
     });
     const moonRimMat = new THREE.MeshBasicMaterial({
-      color: '#DCE4F2',
+      color: '#2EE6A6',
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.32,
     });
 
     // Hammer
@@ -376,11 +508,69 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
     craterGeo.computeVertexNormals();
     const baselineColors = new Float32Array(colorArr);
 
+    const craterAlphaMap = createCircularAlphaMap();
     const craterMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      alphaMap: craterAlphaMap,
+      transparent: true,
+      alphaTest: 0.02,
       roughness: 0.94,
       metalness: 0.04,
       flatShading: false,
+    });
+
+    // Crisp Sprite labels (ZERO drei <Html> portals in React 19!)
+    const lblEarthPad = createPillLabel('Земля · воздух', {
+      bg: 'rgba(15, 30, 58, 0.9)',
+      border: 'rgba(56, 217, 245, 0.8)',
+      color: '#A8F0FF',
+      worldHeight: 0.34,
+    });
+    const lblMoonPad = createPillLabel('Луна · без воздуха', {
+      bg: 'rgba(15, 30, 58, 0.9)',
+      border: 'rgba(46, 230, 166, 0.8)',
+      color: '#9CFFE0',
+      worldHeight: 0.34,
+    });
+    const lblGravEarth = createPillLabel('Притяжение 1×', {
+      bg: 'rgba(28, 18, 28, 0.88)',
+      border: 'rgba(255, 130, 102, 0.75)',
+      color: '#FFC4B5',
+      fontSize: 26,
+      worldHeight: 0.27,
+      borderWidth: 3,
+    });
+    const lblGravMoon = createPillLabel('В 6 раз слабее', {
+      bg: 'rgba(12, 34, 32, 0.88)',
+      border: 'rgba(46, 230, 166, 0.75)',
+      color: '#9CFFE0',
+      fontSize: 26,
+      worldHeight: 0.27,
+      borderWidth: 3,
+    });
+    const lblRulerEarth = createPillLabel('1×', {
+      bg: 'rgba(15, 30, 58, 0.92)',
+      border: 'rgba(56, 217, 245, 0.7)',
+      color: '#38D9F5',
+      fontSize: 28,
+      worldHeight: 0.27,
+      borderWidth: 3,
+    });
+    const lblRulerMoon = createPillLabel('6× выше!', {
+      bg: 'rgba(15, 30, 58, 0.92)',
+      border: 'rgba(255, 209, 102, 0.75)',
+      color: '#FFD166',
+      fontSize: 28,
+      worldHeight: 0.29,
+      borderWidth: 3,
+    });
+    const lblSimultaneous = createPillLabel('ОДНОВРЕМЕННО!', {
+      bg: 'rgba(12, 38, 33, 0.95)',
+      border: '#2EE6A6',
+      color: '#2EE6A6',
+      fontSize: 36,
+      worldHeight: 0.42,
+      borderWidth: 6,
     });
 
     // Targeting reticle ring
@@ -472,7 +662,15 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       gravMoonMat,
       airDragMat,
       craterGeo,
+      craterAlphaMap,
       craterMat,
+      lblEarthPad,
+      lblMoonPad,
+      lblGravEarth,
+      lblGravMoon,
+      lblRulerEarth,
+      lblRulerMoon,
+      lblSimultaneous,
       colorArr,
       baselineZ,
       baselineColors,
@@ -529,7 +727,20 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       res.gravMoonMat.dispose();
       res.airDragMat.dispose();
       res.craterGeo.dispose();
+      res.craterAlphaMap.dispose();
       res.craterMat.dispose();
+      for (const lbl of [
+        res.lblEarthPad,
+        res.lblMoonPad,
+        res.lblGravEarth,
+        res.lblGravMoon,
+        res.lblRulerEarth,
+        res.lblRulerMoon,
+        res.lblSimultaneous,
+      ]) {
+        lbl.texture.dispose();
+        lbl.material.dispose();
+      }
       res.reticleOuterGeo.dispose();
       res.reticleInnerGeo.dispose();
       res.reticleMat.dispose();
@@ -544,10 +755,24 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
     };
   }, [res]);
 
+  // Highlight active stand (earth vs moon) clearly and dim the inactive one
+  useEffect(() => {
+    const earthActive = state.dropGravity === 'earth';
+    res.earthPadMat.emissiveIntensity = earthActive ? 0.56 : 0.08;
+    res.earthRimMat.opacity = earthActive ? 0.98 : 0.26;
+    res.lblEarthPad.material.opacity = earthActive ? 1.0 : 0.55;
+    res.lblGravEarth.material.opacity = earthActive ? 1.0 : 0.45;
+
+    res.moonPadMat.emissiveIntensity = earthActive ? 0.08 : 0.62;
+    res.moonRimMat.opacity = earthActive ? 0.28 : 0.98;
+    res.lblMoonPad.material.opacity = earthActive ? 0.55 : 1.0;
+    res.lblGravMoon.material.opacity = earthActive ? 0.45 : 1.0;
+  }, [state.dropGravity, res]);
+
   // Update incoming probe dashed trajectory preview whenever target or angle changes
   useEffect(() => {
-    const startOffset = state.craterAngle === 35 ? -3.1 : 0;
-    const height = state.craterAngle === 35 ? 2.2 : 3.2;
+    const startOffset = state.craterAngle === 35 ? TRAJ_OBLIQUE_OFFSET_X : 0;
+    const height = state.craterAngle === 35 ? TRAJ_OBLIQUE_HEIGHT : TRAJ_VERTICAL_HEIGHT;
     const tx = CRATER_PATCH_X + state.targetX;
     const ty = CRATER_PATCH_Y;
     const tz = state.targetZ;
@@ -564,12 +789,18 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
     res.trajLine.computeLineDistances();
   }, [state.targetX, state.targetZ, state.craterAngle, res]);
 
-  // Click/tap on lunar regolith plane moves targeting reticle cleanly
+  // Click/tap on lunar regolith disc moves targeting reticle cleanly inside rounded radius
   const handlePatchPointerDown = (e: ThreeEvent<PointerEvent>) => {
     if (stateRef.current.mode !== 'crater' || stateRef.current.probeRunning) return;
     e.stopPropagation();
-    const localX = Math.max(-2.5, Math.min(2.5, e.point.x - CRATER_PATCH_X));
-    const localZ = Math.max(-2.5, Math.min(2.5, e.point.z));
+    let localX = e.point.x - CRATER_PATCH_X;
+    let localZ = e.point.z;
+    const dist = Math.hypot(localX, localZ);
+    if (dist > CRATER_MAX_TARGET_R) {
+      const k = CRATER_MAX_TARGET_R / dist;
+      localX *= k;
+      localZ *= k;
+    }
     apiRef.current.playSfx('ui_tap');
     patchRef.current({ targetX: Number(localX.toFixed(2)), targetZ: Number(localZ.toFixed(2)) });
   };
@@ -579,6 +810,16 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
     const s = stateRef.current;
     const anim = animRef.current;
     anim.timeAccum += dt;
+
+    // Gentle breathing pulse on the simultaneous landing sprite badge
+    if (syncBadgeRef.current) {
+      const p = 1 + Math.sin(anim.timeAccum * 4.2) * 0.06;
+      syncBadgeRef.current.scale.set(
+        res.lblSimultaneous.scaleX * p,
+        res.lblSimultaneous.scaleY * p,
+        1
+      );
+    }
 
     // Subtle idle breathing on targeting reticle
     if (reticleRef.current && s.mode === 'crater') {
@@ -714,7 +955,7 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       if (mNorm >= 1 && !anim.jumpFinishFired) {
         anim.jumpFinishFired = true;
         anim.jumpActive = false;
-        patchRef.current({ jumpRunning: false, triedDropMode: true });
+        patchRef.current({ jumpRunning: false });
       }
     }
 
@@ -726,8 +967,8 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
       anim.probeImpactFired = false;
       anim.probeTargetX = s.targetX;
       anim.probeTargetZ = s.targetZ;
-      anim.probeStartX = s.targetX + (s.craterAngle === 35 ? -3.1 : 0);
-      anim.probeStartY = s.craterAngle === 35 ? 2.2 : 3.2;
+      anim.probeStartX = s.targetX + (s.craterAngle === 35 ? TRAJ_OBLIQUE_OFFSET_X : 0);
+      anim.probeStartY = s.craterAngle === 35 ? TRAJ_OBLIQUE_HEIGHT : TRAJ_VERTICAL_HEIGHT;
       anim.probeStartZ = s.targetZ;
       anim.probeDuration = s.craterSpeed === 3 ? 0.46 : s.craterSpeed === 2 ? 0.68 : 0.94;
       if (probeRef.current) {
@@ -813,6 +1054,7 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
           probeRunning: false,
           craterCount: anim.craterCountLocal,
           triedCraterMode: true,
+          triedOblique: s.triedOblique || s.craterAngle === 35,
           lastCrater: impact,
           lastDiameterKm: displayKm,
           lastRoundnessPct: Math.round(impact.roundness * 100),
@@ -880,18 +1122,13 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
             material={res.earthRimMat}
           />
 
-          {/* Platform label (CSS-hidden outside drop mode to prevent React 19 <Html> removeChild race) */}
-          <Html
-            position={[0, PAD_Y - 0.36, 0]}
-            center
-            distanceFactor={8}
-            zIndexRange={[5, 0]}
-            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
-          >
-            <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#38D9F5]/55 bg-[#0F1E3A]/85 px-3 py-1 text-[11px] font-bold text-[#A8F0FF]">
-              Земля · есть воздух
-            </div>
-          </Html>
+          {/* Platform label (Sprite — ZERO React 19 <Html> portals) */}
+          <sprite
+            position={[0, PAD_Y - 0.36, 0.25]}
+            scale={[res.lblEarthPad.scaleX, res.lblEarthPad.scaleY, 1]}
+            material={res.lblEarthPad.material}
+            renderOrder={6}
+          />
 
           {/* PhET long downward gravity arrow (Earth 1×) */}
           <group position={[-0.68, PAD_Y + 1.45, 0]}>
@@ -901,6 +1138,12 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
               rotation={[Math.PI, 0, 0]}
               geometry={res.coneGeo}
               material={res.gravEarthMat}
+            />
+            <sprite
+              position={[-0.12, 0.92, 0.1]}
+              scale={[res.lblGravEarth.scaleX, res.lblGravEarth.scaleY, 1]}
+              material={res.lblGravEarth.material}
+              renderOrder={6}
             />
           </group>
 
@@ -941,28 +1184,18 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
           <mesh geometry={res.rulerBarGeo} material={res.rulerMat} />
           <mesh position={[-0.1, -0.92, 0]} geometry={res.rulerTickGeo} material={res.rulerEarthTickMat} />
           <mesh position={[0.1, 1.18, 0]} geometry={res.rulerTickGeo} material={res.rulerMoonTickMat} />
-          <Html
-            position={[-0.48, -0.92, 0]}
-            center
-            distanceFactor={8}
-            zIndexRange={[5, 0]}
-            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
-          >
-            <div className="pointer-events-none whitespace-nowrap rounded-full bg-[#0F1E3A]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#38D9F5]">
-              Земля
-            </div>
-          </Html>
-          <Html
-            position={[0.68, 1.05, 0]}
-            center
-            distanceFactor={8}
-            zIndexRange={[5, 0]}
-            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
-          >
-            <div className="pointer-events-none whitespace-nowrap rounded-full bg-[#0F1E3A]/85 px-2.5 py-0.5 text-[11px] font-bold text-[#FFD166]">
-              В 6 раз выше!
-            </div>
-          </Html>
+          <sprite
+            position={[-0.42, -0.92, 0.1]}
+            scale={[res.lblRulerEarth.scaleX, res.lblRulerEarth.scaleY, 1]}
+            material={res.lblRulerEarth.material}
+            renderOrder={6}
+          />
+          <sprite
+            position={[0.62, 1.18, 0.1]}
+            scale={[res.lblRulerMoon.scaleX, res.lblRulerMoon.scaleY, 1]}
+            material={res.lblRulerMoon.material}
+            renderOrder={6}
+          />
         </group>
 
         {/* RIGHT PLATFORM: Moon (Vacuum + Weak Gravity 1/6×) */}
@@ -975,32 +1208,22 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
             material={res.moonRimMat}
           />
 
-          <Html
-            position={[0, PAD_Y - 0.36, 0]}
-            center
-            distanceFactor={8}
-            zIndexRange={[5, 0]}
-            style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
-          >
-            <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#2EE6A6]/55 bg-[#0F1E3A]/85 px-3 py-1 text-[11px] font-bold text-[#9CFFE0]">
-              Луна · нет воздуха
-            </div>
-          </Html>
+          <sprite
+            position={[0, PAD_Y - 0.36, 0.25]}
+            scale={[res.lblMoonPad.scaleX, res.lblMoonPad.scaleY, 1]}
+            material={res.lblMoonPad.material}
+            renderOrder={6}
+          />
 
-          {/* Simultaneous landing celebration badge */}
-          {showSimultaneousBadge && (
-            <Html
-              position={[0, PAD_Y + 0.95, 0.2]}
-              center
-              distanceFactor={7}
-              zIndexRange={[10, 0]}
-              style={{ display: state.mode === 'drop' ? 'block' : 'none', pointerEvents: 'none' }}
-            >
-              <div className="pointer-events-none animate-gentle-pulse whitespace-nowrap rounded-full border-2 border-[#2EE6A6] bg-[#0C2621]/92 px-4 py-1.5 font-display text-[15px] font-bold text-[#2EE6A6] shadow-[0_0_22px_rgba(46,230,166,0.45)]">
-                ОДНОВРЕМЕННО!
-              </div>
-            </Html>
-          )}
+          {/* Simultaneous landing celebration badge (Sprite) */}
+          <sprite
+            ref={syncBadgeRef}
+            visible={showSimultaneousBadge}
+            position={[0, PAD_Y + 1.02, 0.45]}
+            scale={[res.lblSimultaneous.scaleX, res.lblSimultaneous.scaleY, 1]}
+            material={res.lblSimultaneous.material}
+            renderOrder={10}
+          />
 
           {/* PhET short downward gravity arrow (Moon 1/6× — 6× shorter!) */}
           <group position={[0.68, PAD_Y + 1.0, 0]}>
@@ -1010,6 +1233,12 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
               rotation={[Math.PI, 0, 0]}
               geometry={res.coneGeo}
               material={res.gravMoonMat}
+            />
+            <sprite
+              position={[0.18, 0.34, 0.1]}
+              scale={[res.lblGravMoon.scaleX, res.lblGravMoon.scaleY, 1]}
+              material={res.lblGravMoon.material}
+              renderOrder={6}
             />
           </group>
 

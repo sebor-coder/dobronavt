@@ -69,7 +69,7 @@ export const MARS_DISCOVERY_SPOTS: MarsDiscoverySpot[] = [
     id: 'basalt_boulder',
     label: 'Тёмный валун',
     shortMineral: 'Твёрдый базальт',
-    discoverySummary: 'Очень крепкий вулканический камень — бережём бур!',
+    discoverySummary: 'Очень крепкий вулканический камень — наш радар сразу отличил его от мягкой глины!',
     bestTool: 'drill',
     x: 3.35,
     z: 2.25,

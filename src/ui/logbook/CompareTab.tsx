@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowUp,
   Clock,
@@ -19,6 +19,11 @@ import { CockpitButton } from '@/ui/components';
 
 type CompareMode = 'size' | 'jump' | 'weather';
 
+function fmtRu(value: number, digits = 1): string {
+  const fixed = Number.isInteger(value) ? String(value) : value.toFixed(digits).replace(/\.0+$/, '');
+  return fixed.replace('.', ',');
+}
+
 function ClimateGlyph({ kind }: { kind: CelestialBodySpec['compareStats']['climateIcon'] }) {
   switch (kind) {
     case 'frozen':
@@ -35,7 +40,7 @@ function ClimateGlyph({ kind }: { kind: CelestialBodySpec['compareStats']['clima
 function climateTempPercent(id: string): number {
   switch (id) {
     case 'moon':
-      return 22;
+      return 86;
     case 'mars':
       return 28;
     case 'earth-iss':
@@ -76,11 +81,25 @@ function AstronautSilhouette({ color }: { color: string }) {
 
 export function CompareTab() {
   const trackRadar = useAppStore((s) => s.trackRadar);
+  const reducedMotionOverride = useAppStore((s) => s.settings.reducedMotionOverride);
+  const [prefersReducedMedia, setPrefersReducedMedia] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMedia(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  const reducedMotion = reducedMotionOverride || prefersReducedMedia;
+
   const [leftId, setLeftId] = useState<string>('earth-iss');
   const [rightId, setRightId] = useState<string>('moon');
   const [mode, setMode] = useState<CompareMode>('size');
   const [jumpKey, setJumpKey] = useState(0);
-  const [earthZoomed, setEarthZoomed] = useState(false);
+  const [smallZoomed, setSmallZoomed] = useState(false);
 
   const left = CELESTIAL_BY_ID[leftId] ?? CELESTIAL_BY_ID['earth-iss'];
   const right = CELESTIAL_BY_ID[rightId] ?? CELESTIAL_BY_ID['moon'];
@@ -98,14 +117,14 @@ export function CompareTab() {
   function switchLeft(id: string) {
     audioEngine.playSfx('ui_tap');
     setLeftId(id);
-    setEarthZoomed(false);
+    setSmallZoomed(false);
     reportCompare(id);
   }
 
   function switchRight(id: string) {
     audioEngine.playSfx('ui_tap');
     setRightId(id);
-    setEarthZoomed(false);
+    setSmallZoomed(false);
     reportCompare(id);
   }
 
@@ -117,14 +136,14 @@ export function CompareTab() {
   }
 
   // Size ratios
+  const minDia = Math.min(left.compareStats.diameterEarthRatio, right.compareStats.diameterEarthRatio);
   const maxDia = Math.max(left.compareStats.diameterEarthRatio, right.compareStats.diameterEarthRatio);
   const rawLeftPx = Math.max(4, (left.compareStats.diameterEarthRatio / maxDia) * 180);
   const rawRightPx = Math.max(4, (right.compareStats.diameterEarthRatio / maxDia) * 180);
-  const isEarthSunPair =
-    (left.id === 'earth-iss' && right.id === 'sun') ||
-    (left.id === 'sun' && right.id === 'earth-iss');
-  const sizeRatio =
-    maxDia / Math.min(left.compareStats.diameterEarthRatio, right.compareStats.diameterEarthRatio);
+  const sizeRatio = maxDia / minDia;
+  const hasHugeGap = sizeRatio >= 50;
+  const smallerBody =
+    left.compareStats.diameterEarthRatio < right.compareStats.diameterEarthRatio ? left : right;
 
   // Jump heights (max 150px)
   const maxJump = Math.max(
@@ -178,7 +197,7 @@ export function CompareTab() {
                   key={`L-${id}`}
                   type="button"
                   onClick={() => switchLeft(id)}
-                  className={`font-display min-h-[40px] cursor-pointer rounded-[12px] px-2.5 text-[13px] font-bold transition-colors ${
+                  className={`font-display min-h-[48px] cursor-pointer rounded-[12px] px-3 text-[13px] font-bold transition-colors ${
                     active ? 'bg-[#38D9F5] text-[#0B1524]' : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
                   }`}
                 >
@@ -197,7 +216,7 @@ export function CompareTab() {
                   key={`R-${id}`}
                   type="button"
                   onClick={() => switchRight(id)}
-                  className={`font-display min-h-[40px] cursor-pointer rounded-[12px] px-2.5 text-[13px] font-bold transition-colors ${
+                  className={`font-display min-h-[48px] cursor-pointer rounded-[12px] px-3 text-[13px] font-bold transition-colors ${
                     active ? 'bg-[#2EE6A6] text-[#0B1E1A]' : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
                   }`}
                 >
@@ -215,14 +234,34 @@ export function CompareTab() {
           <div className="flex flex-1 flex-col items-center justify-center gap-4">
             <div className="grid w-full grid-cols-2 items-center gap-6">
               {[
-                { body: left, px: isEarthSunPair && left.id === 'earth-iss' && earthZoomed ? 36 : rawLeftPx },
-                { body: right, px: isEarthSunPair && right.id === 'earth-iss' && earthZoomed ? 36 : rawRightPx },
+                {
+                  body: left,
+                  px:
+                    hasHugeGap &&
+                    left.compareStats.diameterEarthRatio === minDia &&
+                    smallZoomed
+                      ? 36
+                      : rawLeftPx,
+                },
+                {
+                  body: right,
+                  px:
+                    hasHugeGap &&
+                    right.compareStats.diameterEarthRatio === minDia &&
+                    smallZoomed
+                      ? 36
+                      : rawRightPx,
+                },
               ].map(({ body, px }, idx) => (
                 <div key={idx} className="flex flex-col items-center justify-center gap-3">
                   <div className="flex h-[196px] items-center justify-center">
                     <motion.div
                       animate={{ width: px, height: px }}
-                      transition={{ type: 'spring', stiffness: 200, damping: 22 }}
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 200, damping: 22 }
+                      }
                       className="rounded-full border border-white/35 shadow-[0_0_28px_rgba(0,0,0,0.45)]"
                       style={{
                         background: `radial-gradient(circle at 32% 28%, ${body.visual.primaryColorHex}, #0B1128 88%)`,
@@ -238,7 +277,7 @@ export function CompareTab() {
                       {body.name}
                     </div>
                     <div className="tabular-nums text-[14px] font-bold text-[#B8C6E0]">
-                      Диаметр: {body.compareStats.diameterEarthRatio}× Земли
+                      Диаметр: {fmtRu(body.compareStats.diameterEarthRatio, 2)}× Земли
                     </div>
                   </div>
                 </div>
@@ -253,18 +292,22 @@ export function CompareTab() {
                       left.compareStats.diameterEarthRatio > right.compareStats.diameterEarthRatio
                         ? left.name
                         : right.name
-                    } больше примерно в ${sizeRatio >= 10 ? Math.round(sizeRatio) : sizeRatio.toFixed(1)}×`}
+                    } больше примерно в ${
+                      sizeRatio >= 10 ? Math.round(sizeRatio) : fmtRu(sizeRatio, 1)
+                    } раза`}
               </span>
 
-              {isEarthSunPair && (
+              {hasHugeGap && (
                 <CockpitButton
-                  variant={earthZoomed ? 'primary' : 'branch'}
+                  variant={smallZoomed ? 'primary' : 'branch'}
                   branchColor="#38D9F5"
                   size="sm"
                   icon={<ZoomIn size={17} />}
-                  onClick={() => setEarthZoomed((v) => !v)}
+                  onClick={() => setSmallZoomed((v) => !v)}
                 >
-                  {earthZoomed ? 'Реальный масштаб' : 'Найти точку-Землю'}
+                  {smallZoomed
+                    ? 'Реальный масштаб'
+                    : `Найти точку (${smallerBody.name.split(' ')[0]})`}
                 </CockpitButton>
               )}
             </div>
@@ -294,29 +337,48 @@ export function CompareTab() {
                         {ratio !== null
                           ? ratio === 1
                             ? 'Обычный прыжок (1×)'
-                            : `≈ ${ratio}× выше Земли`
-                          : `Притяжение: ${body.compareStats.gravityEarthRatio}×`}
+                            : `≈ в ${fmtRu(ratio, 1)} раза выше Земли`
+                          : `Притяжение: в ${fmtRu(body.compareStats.gravityEarthRatio, 1)} раза сильнее`}
                       </div>
                     </div>
 
                     {ratio !== null ? (
                       <div className="relative flex h-[178px] w-full items-end justify-center border-b-2 border-[#B8C6E0]/35 pb-1">
                         {/* Subtle height ruler */}
-                        <div className="absolute right-4 bottom-0 flex h-full flex-col justify-between py-2 text-[11px] font-bold text-[#8FA2C4]">
+                        <div className="absolute right-4 bottom-0 flex h-full flex-col justify-between py-2 text-[12px] font-bold text-[#8FA2C4]">
                           <span>6×</span>
                           <span>3×</span>
                           <span>0</span>
                         </div>
-                        <motion.div
-                          key={`${jumpKey}-${body.id}`}
-                          initial={{ y: 0 }}
-                          animate={{ y: [0, -jumpPx, 0] }}
-                          transition={{
-                            duration: 1.5 + ratio * 0.14,
-                            repeat: Infinity,
-                            repeatDelay: 0.45,
-                            ease: 'easeInOut',
+                        {/* Peak height marker line */}
+                        <div
+                          className="pointer-events-none absolute inset-x-10 border-t-2 border-dashed"
+                          style={{
+                            bottom: `${jumpPx + 44}px`,
+                            borderColor: `${color}88`,
                           }}
+                        >
+                          <span
+                            className="absolute -top-5 left-0 text-[12px] font-bold"
+                            style={{ color }}
+                          >
+                            Пик {fmtRu(ratio, 1)}×
+                          </span>
+                        </div>
+                        <motion.div
+                          key={`${jumpKey}-${body.id}-${reducedMotion ? 'rm' : 'anim'}`}
+                          initial={{ y: reducedMotion ? -jumpPx : 0 }}
+                          animate={reducedMotion ? { y: -jumpPx } : { y: [0, -jumpPx, 0] }}
+                          transition={
+                            reducedMotion
+                              ? { duration: 0.2 }
+                              : {
+                                  duration: 1.5 + ratio * 0.14,
+                                  repeat: Infinity,
+                                  repeatDelay: 0.45,
+                                  ease: 'easeInOut',
+                                }
+                          }
                         >
                           <AstronautSilhouette color={color} />
                         </motion.div>
@@ -350,6 +412,8 @@ export function CompareTab() {
         {mode === 'weather' && (
           <div className="grid flex-1 grid-cols-2 gap-6">
             {[left, right].map((body, idx) => {
+              const isMoon = body.id === 'moon';
+              const isSun = body.id === 'sun';
               const pct = climateTempPercent(body.id);
               const color = climateColor(body.compareStats.climateIcon);
               return (
@@ -366,13 +430,20 @@ export function CompareTab() {
 
                   {/* Thermometer bar */}
                   <div className="flex w-full items-center gap-4 px-2">
-                    <div className="relative h-[130px] w-[26px] overflow-hidden rounded-full border border-[#B8C6E0]/35 bg-[#141E36]">
+                    <div className="relative h-[130px] w-[26px] shrink-0 overflow-hidden rounded-full border border-[#B8C6E0]/35 bg-[#141E36]">
                       <motion.div
                         initial={{ height: 0 }}
                         animate={{ height: `${pct}%` }}
-                        transition={{ duration: 0.55, ease: 'easeOut' }}
+                        transition={{ duration: reducedMotion ? 0 : 0.55, ease: 'easeOut' }}
                         className="absolute inset-x-0 bottom-0 rounded-full"
-                        style={{ backgroundColor: color }}
+                        style={
+                          isMoon
+                            ? {
+                                background:
+                                  'linear-gradient(to top, #6EE2FF 0%, #6EE2FF 45%, #FFB84D 100%)',
+                              }
+                            : { backgroundColor: color }
+                        }
                       />
                     </div>
                     <div className="flex flex-col gap-3">
@@ -380,14 +451,21 @@ export function CompareTab() {
                         <div className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#B8C6E0]">
                           Температура
                         </div>
-                        <div className="tabular-nums font-display text-[22px] font-bold" style={{ color }}>
-                          {body.compareStats.temperatureLabel}
+                        <div
+                          className="tabular-nums font-display text-[21px] font-bold"
+                          style={{ color: isMoon ? '#FFE8A3' : color }}
+                        >
+                          {isMoon
+                            ? 'Днём +120 °C · ночью −170 °C'
+                            : body.compareStats.temperatureLabel}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-[#F4F7FC]">
                         <Clock size={18} className="text-[#38D9F5]" />
                         <div>
-                          <div className="text-[12px] font-bold text-[#B8C6E0]">Длина дня</div>
+                          <div className="text-[12px] font-bold text-[#B8C6E0]">
+                            {isSun ? 'Оборот вокруг себя' : 'Длина дня'}
+                          </div>
                           <div className="font-display text-[16px] font-bold">
                             {body.compareStats.dayLengthLabel}
                           </div>

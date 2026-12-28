@@ -82,12 +82,11 @@ export default defineConfig({
           },
           {
             urlPattern: ({ url }) => url.pathname.includes('/audio/'),
-            handler: isOfflineFull ? 'CacheFirst' : 'NetworkFirst',
+            handler: 'CacheFirst',
             options: {
               cacheName: 'dobronavt-audio',
-              networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 120, maxAgeSeconds: 30 * 24 * 3600 },
-              rangeRequests: true,
+              cacheableResponse: { statuses: [0, 200] },
+              expiration: { maxEntries: 250, maxAgeSeconds: 30 * 24 * 3600 },
             },
           },
         ],
