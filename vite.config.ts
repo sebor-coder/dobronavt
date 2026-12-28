@@ -20,7 +20,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      injectRegister: null,
       includeAssets: ['icons/*.png', 'robots.txt'],
       manifest: {
         name: 'Добронавт',
@@ -48,9 +48,10 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         cleanupOutdatedCaches: true,
+        navigateFallback: isOfflineFull ? 'index.html' : null,
         globPatterns: isOfflineFull
           ? ['**/*.{js,css,html,ico,png,svg,webp,woff2,ktx2,mp3,ogg}']
-          : ['**/*.{js,css,html,woff2,svg}'],
+          : ['**/*.{woff2,svg}'],
         maximumFileSizeToCacheInBytes: isOfflineFull ? 8 * 1024 * 1024 : 3 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -60,6 +61,14 @@ export default defineConfig({
               cacheName: 'dobronavt-pages',
               networkTimeoutSeconds: 3,
               expiration: { maxEntries: 10 },
+            },
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/assets/'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'dobronavt-assets',
+              expiration: { maxEntries: 80, maxAgeSeconds: 14 * 24 * 3600 },
             },
           },
           {

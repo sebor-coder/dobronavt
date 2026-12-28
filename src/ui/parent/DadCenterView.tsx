@@ -7,6 +7,7 @@ import {
   Download,
   Mic,
   Play,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   Square,
@@ -312,9 +313,35 @@ export function DadCenterView() {
           </h1>
         </div>
 
-        <span className="tabular-nums rounded-full border border-[#B8C6E0]/25 bg-[#141E36]/80 px-3.5 py-2 text-[13px] font-bold text-[#B8C6E0]">
-          v{APP_VERSION}
-        </span>
+        <div className="flex items-center gap-2">
+          <CockpitButton
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw size={16} />}
+            onClick={async () => {
+              try {
+                if ('caches' in window) {
+                  const keys = await window.caches.keys();
+                  await Promise.all(keys.map((k) => window.caches.delete(k)));
+                }
+                if ('serviceWorker' in navigator) {
+                  const regs = await navigator.serviceWorker.getRegistrations();
+                  await Promise.all(regs.map((r) => r.unregister()));
+                }
+              } catch {
+                // ignore cache cleanup errors
+              }
+              const cleanUrl = `${window.location.origin}${window.location.pathname}?_r=${Date.now()}`;
+              window.location.replace(cleanUrl);
+            }}
+            className="min-h-[40px] px-3 text-[13px]"
+          >
+            Обновить
+          </CockpitButton>
+          <span className="tabular-nums rounded-full border border-[#B8C6E0]/25 bg-[#141E36]/80 px-3.5 py-2 text-[13px] font-bold text-[#B8C6E0]">
+            v{APP_VERSION}
+          </span>
+        </div>
       </header>
 
       {/* Scrollable Body */}
