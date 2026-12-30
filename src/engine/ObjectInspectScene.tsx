@@ -7,10 +7,6 @@ import { getCelestialBody } from '@/data/celestial';
 import { useAppStore } from '@/store/useAppStore';
 import { PlanetRenderer } from './PlanetRenderer';
 
-/**
- * Shared store-free ref for external HUD zoom +/- buttons.
- * Positive delta zooms IN (closer), negative delta zooms OUT (farther).
- */
 export const zoomControlRef = { delta: 0 };
 
 export function requestInspectZoom(delta: number): void {
@@ -23,14 +19,19 @@ const INSPECT_KEY_LIGHT_POS: [number, number, number] = [6, 3.5, 5];
 export interface ObjectInspectSceneProps {
   bodyId?: string;
   paused?: boolean;
+  spinBoost?: boolean;
+  wonderPulseNonce?: number;
+  onDirectPlanetTap?: () => void;
 }
 
-/**
- * Large close-up 3D planet inspection scene with dramatic atlas-grade lighting,
- * full free 360° OrbitControls, quarter-cutaway layer selection, and +/- zoom commands.
- */
-export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: ObjectInspectSceneProps) {
-  const { camera } = useThree();
+export function ObjectInspectScene({
+  bodyId: bodyIdProp,
+  paused = false,
+  spinBoost = false,
+  wonderPulseNonce = 0,
+  onDirectPlanetTap,
+}: ObjectInspectSceneProps) {
+  const { camera, gl } = useThree();
   const storeBodyId = useAppStore((s) => s.selectedBodyId);
   const isCutawayOpen = useAppStore((s) => s.isCutawayOpen);
   const selectedLayerId = useAppStore((s) => s.selectedLayerId);
@@ -43,34 +44,52 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const startAzimuthRef = useRef<number | null>(null);
   const rotatedMarkedRef = useRef(false);
+  const pointerDownRef = useRef({ x: 0, y: 0 });
+  const lastClientRef = useRef({ x: 0, y: 0 });
 
-  const inspectRadius = body?.visual.inspectRadius ?? 1.55;
-  const minDistance = inspectRadius * 2.4;
-  const maxDistance = inspectRadius * 6.0;
-  const defaultDistance = inspectRadius * 4.55;
+  const inspectRadius = body?.visual.inspectRadius ?? 1.5;
+  const hasWideRings = Boolean(body?.visual.rings);
+  const minDistance = inspectRadius * (hasWideRings ? 2.6 : 2.35);
+  const maxDistance = inspectRadius * (hasWideRings ? 6.8 : 6.0);
+  const defaultDistance = inspectRadius * (hasWideRings ? 4.95 : 4.4);
 
-  // Position camera smoothly on object switch
+  useEffect(() => {
+    const dom = gl.domElement;
+    const onDown = (e: PointerEvent) => {
+      pointerDownRef.current.x = e.clientX;
+      pointerDownRef.current.y = e.clientY;
+    };
+    const onUp = (e: PointerEvent) => {
+      lastClientRef.current.x = e.clientX;
+      lastClientRef.current.y = e.clientY;
+    };
+    dom.addEventListener('pointerdown', onDown, { passive: true });
+    dom.addEventListener('pointerup', onUp, { passive: true });
+    return () => {
+      dom.removeEventListener('pointerdown', onDown);
+      dom.removeEventListener('pointerup', onUp);
+    };
+  }, [gl]);
+
   useEffect(() => {
     zoomControlRef.delta = 0;
     startAzimuthRef.current = null;
     rotatedMarkedRef.current = false;
 
-    camera.position.set(0.15, inspectRadius * 0.42, defaultDistance);
+    camera.position.set(0.15, inspectRadius * (hasWideRings ? 0.95 : 0.42), defaultDistance);
     camera.lookAt(0, 0, 0);
     if (controlsRef.current) {
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [bodyId, camera, inspectRadius, defaultDistance]);
+  }, [bodyId, camera, inspectRadius, defaultDistance, hasWideRings]);
 
-  // Smoothly shift target right when cutaway drawer opens so sphere slides left (clear of drawer)
-  // and apply external zoom +/- smoothly without React setState or allocations
   useFrame((_, delta) => {
     if (paused) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const dt = Math.min(delta, 0.05);
-    const desiredTargetX = isCutawayOpen ? inspectRadius * 0.56 : 0;
+    const desiredTargetX = isCutawayOpen ? inspectRadius * 0.52 : 0;
     const tDiff = desiredTargetX - controls.target.x;
     if (Math.abs(tDiff) > 0.002) {
       const shift = tDiff * (1 - Math.exp(-7 * dt));
@@ -117,14 +136,13 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
 
   return (
     <group name={`inspect-scene-${body.id}`}>
-      {/* Dramatic atlas-grade key + balanced cool blue fill so Mars shadow side stays readable */}
-      <ambientLight intensity={isStar ? 0.55 : 0.36} color="#8FA9E0" />
+      <ambientLight intensity={isStar ? 0.55 : 0.42} color="#8FA9E0" />
       <directionalLight
         position={INSPECT_KEY_LIGHT_POS}
-        intensity={isStar ? 0.9 : 2.25}
+        intensity={isStar ? 0.9 : 2.3}
         color="#FFF6E5"
       />
-      <directionalLight position={[-5, -2, -5]} intensity={0.62} color="#5880DC" />
+      <directionalLight position={[-5, -2, -5]} intensity={0.68} color="#5880DC" />
 
       <PlanetRenderer
         body={body}
@@ -135,6 +153,14 @@ export function ObjectInspectScene({ bodyId: bodyIdProp, paused = false }: Objec
         showPhoton={body.id === 'sun'}
         paused={paused}
         sunWorldPos={INSPECT_KEY_LIGHT_POS}
+        spinBoost={spinBoost}
+        wonderPulseNonce={wonderPulseNonce}
+        onPlanetTap={() => {
+          const dx = lastClientRef.current.x - pointerDownRef.current.x;
+          const dy = lastClientRef.current.y - pointerDownRef.current.y;
+          if (Math.hypot(dx, dy) > 9) return;
+          onDirectPlanetTap?.();
+        }}
       />
 
       <OrbitControls

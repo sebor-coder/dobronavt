@@ -14,7 +14,19 @@ import {
   unlockMediaElement,
 } from './voicePlayer';
 
-export type AmbientMood = 'map' | 'earth-iss' | 'moon' | 'sun' | 'mars' | 'sleep';
+export type AmbientMood =
+  | 'map'
+  | 'earth-iss'
+  | 'moon'
+  | 'sun'
+  | 'mars'
+  | 'mercury'
+  | 'venus'
+  | 'jupiter'
+  | 'saturn'
+  | 'uranus'
+  | 'neptune'
+  | 'sleep';
 
 export interface PlayOrbiVoiceOptions {
   /** True when user explicitly tapped "Слушать" / "Повторить" (bypasses textOnlyMode). */
@@ -85,6 +97,60 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     lfoDepthHz: 130,
     gainScale: 0.12,
   },
+  mercury: {
+    baseHz: 138.59,
+    fifthMultiplier: 1.5,
+    filterHz: 680,
+    filterQ: 0.9,
+    lfoHz: 0.1,
+    lfoDepthHz: 150,
+    gainScale: 0.11,
+  },
+  venus: {
+    baseHz: 123.47,
+    fifthMultiplier: 1.498,
+    filterHz: 540,
+    filterQ: 1.0,
+    lfoHz: 0.07,
+    lfoDepthHz: 140,
+    gainScale: 0.12,
+  },
+  jupiter: {
+    baseHz: 82.41,
+    fifthMultiplier: 1.5,
+    filterHz: 400,
+    filterQ: 0.85,
+    lfoHz: 0.06,
+    lfoDepthHz: 110,
+    gainScale: 0.14,
+  },
+  saturn: {
+    baseHz: 92.5,
+    fifthMultiplier: 1.5,
+    filterHz: 480,
+    filterQ: 0.75,
+    lfoHz: 0.05,
+    lfoDepthHz: 120,
+    gainScale: 0.13,
+  },
+  uranus: {
+    baseHz: 116.54,
+    fifthMultiplier: 1.5,
+    filterHz: 620,
+    filterQ: 0.65,
+    lfoHz: 0.055,
+    lfoDepthHz: 90,
+    gainScale: 0.11,
+  },
+  neptune: {
+    baseHz: 73.42,
+    fifthMultiplier: 1.5,
+    filterHz: 340,
+    filterQ: 0.8,
+    lfoHz: 0.08,
+    lfoDepthHz: 130,
+    gainScale: 0.12,
+  },
   sleep: {
     baseHz: 87.31,
     fifthMultiplier: 1.5,
@@ -101,7 +167,7 @@ const DUCK_VOICE_SFX_GAIN = 0.32; // ~ -10 dB (never drowns Orbi speech!)
 const DUCK_DAD_AMB_GAIN = 0.2; // ~ -14 dB
 const DUCK_DAD_SFX_GAIN = 0.18; // ~ -15 dB
 const INTRO_CHIRP_GAIN_SCALE = 0.26;
-const INTRO_CHIRP_DELAY_MS = 110;
+const INTRO_CHIRP_DELAY_MS = 70;
 const DAD_CHIME_DELAY_MS = 580;
 const MAX_BUFFER_CACHE = 24;
 const MAX_AUDIO_LOG = 100;

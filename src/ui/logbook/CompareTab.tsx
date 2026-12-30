@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
-import { CELESTIAL_BY_ID, STAGE_1_BODY_IDS } from '@/data/celestial';
+import { CELESTIAL_BY_ID, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
 import { useAppStore } from '@/store/useAppStore';
 import type { CelestialBodySpec } from '@/types';
 import { CockpitButton } from '@/ui/components';
@@ -27,24 +27,39 @@ function fmtRu(value: number, digits = 1): string {
 function ClimateGlyph({ kind }: { kind: CelestialBodySpec['compareStats']['climateIcon'] }) {
   switch (kind) {
     case 'frozen':
+    case 'ice_wind':
       return <Snowflake size={30} className="text-[#6EE2FF]" />;
     case 'comfort':
       return <Sun size={30} className="text-[#2EE6A6]" />;
     case 'cold_dust':
+    case 'gas_storm':
       return <Wind size={30} className="text-[#FF8266]" />;
     case 'plasma':
+    case 'hot_clouds':
       return <Flame size={30} className="text-[#FFB84D]" />;
   }
 }
 
 function climateTempPercent(id: string): number {
   switch (id) {
+    case 'mercury':
+      return 74;
+    case 'venus':
+      return 88;
     case 'moon':
-      return 86;
+      return 62;
     case 'mars':
-      return 28;
+      return 34;
     case 'earth-iss':
       return 52;
+    case 'jupiter':
+      return 26;
+    case 'saturn':
+      return 20;
+    case 'uranus':
+      return 12;
+    case 'neptune':
+      return 8;
     case 'sun':
       return 98;
     default:
@@ -55,12 +70,15 @@ function climateTempPercent(id: string): number {
 function climateColor(kind: CelestialBodySpec['compareStats']['climateIcon']): string {
   switch (kind) {
     case 'frozen':
+    case 'ice_wind':
       return '#6EE2FF';
     case 'comfort':
       return '#2EE6A6';
     case 'cold_dust':
+    case 'gas_storm':
       return '#FF8266';
     case 'plasma':
+    case 'hot_clouds':
       return '#FF6B57';
   }
 }
@@ -186,10 +204,10 @@ export function CompareTab() {
           </CockpitButton>
         </div>
 
-        {/* Planet A vs B compact pickers */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-[16px] bg-[#0F172B]/80 p-1">
-            {STAGE_1_BODY_IDS.map((id) => {
+        {/* Planet A vs B compact scrollable pickers (all 10 Solar System worlds) */}
+        <div className="flex w-full items-center gap-2">
+          <div className="scroll-region flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-[16px] bg-[#0F172B]/80 p-1">
+            {SOLAR_SYSTEM_BODY_IDS.map((id) => {
               const b = CELESTIAL_BY_ID[id];
               const active = leftId === id;
               return (
@@ -197,18 +215,22 @@ export function CompareTab() {
                   key={`L-${id}`}
                   type="button"
                   onClick={() => switchLeft(id)}
-                  className={`font-display min-h-[48px] cursor-pointer rounded-[12px] px-3 text-[13px] font-bold transition-colors ${
+                  className={`font-display flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] px-2.5 text-[12px] font-bold transition-colors ${
                     active ? 'bg-[#38D9F5] text-[#0B1524]' : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
                   }`}
                 >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: b.visual.primaryColorHex }}
+                  />
                   {b.name.split(' ')[0]}
                 </button>
               );
             })}
           </div>
-          <span className="font-display text-[14px] font-bold text-[#FFD166]">vs</span>
-          <div className="flex items-center gap-1 rounded-[16px] bg-[#0F172B]/80 p-1">
-            {STAGE_1_BODY_IDS.map((id) => {
+          <span className="font-display shrink-0 text-[13px] font-bold text-[#FFD166]">vs</span>
+          <div className="scroll-region flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-[16px] bg-[#0F172B]/80 p-1">
+            {SOLAR_SYSTEM_BODY_IDS.map((id) => {
               const b = CELESTIAL_BY_ID[id];
               const active = rightId === id;
               return (
@@ -216,10 +238,14 @@ export function CompareTab() {
                   key={`R-${id}`}
                   type="button"
                   onClick={() => switchRight(id)}
-                  className={`font-display min-h-[48px] cursor-pointer rounded-[12px] px-3 text-[13px] font-bold transition-colors ${
+                  className={`font-display flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[12px] px-2.5 text-[12px] font-bold transition-colors ${
                     active ? 'bg-[#2EE6A6] text-[#0B1E1A]' : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
                   }`}
                 >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: b.visual.primaryColorHex }}
+                  />
                   {b.name.split(' ')[0]}
                 </button>
               );

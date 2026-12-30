@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { FastForward, Rocket, RotateCcw, ShieldCheck } from 'lucide-react';
+import { FastForward, Rocket, RotateCcw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { EARTH_ISS_SPEC } from '@/data/celestial/earth-iss';
 import { getOrbiLine } from '@/data/orbiScripts';
@@ -21,9 +21,9 @@ interface RocketPreset {
 }
 
 const ROCKET_PRESETS: readonly RocketPreset[] = [
-  { id: 'light', label: 'Лёгкая', desc: 'Для пробы', payload: 'probe', tank: 'small', engine: 'light' },
-  { id: 'iss', label: 'К МКС', desc: 'В самый раз', payload: 'probe', tank: 'medium', engine: 'orbital' },
-  { id: 'super', label: 'Супер', desc: 'Очень мощная', payload: 'satellite', tank: 'large', engine: 'booster' },
+  { id: 'light', label: 'S', desc: 'Лёгкая', payload: 'probe', tank: 'small', engine: 'light' },
+  { id: 'iss', label: 'МКС', desc: 'К дому', payload: 'probe', tank: 'medium', engine: 'orbital' },
+  { id: 'super', label: 'XL', desc: 'Мощная', payload: 'satellite', tank: 'large', engine: 'booster' },
 ];
 
 export default function EarthIssLabHud({
@@ -155,31 +155,31 @@ export default function EarthIssLabHud({
   const outcomeInfo =
     state.lastOutcome === 'orbit'
       ? {
-          title: 'Ура! Ракета рядом с МКС!',
-          hint: 'Попробуй выбрать «Супер» и умчаться дальше!',
+          title: '🟢 На орбите у МКС!',
+          hint: 'Попробуй XL!',
           color: '#2EE6A6',
         }
       : state.lastOutcome === 'escape'
         ? {
-            title: 'Ракета умчалась к другим планетам!',
-            hint: 'Чтобы остаться у МКС — убавь «Мощность»!',
+            title: '🚀 К планетам!',
+            hint: 'Убавь 🔥',
             color: '#38D9F5',
           }
         : state.lastOutcome === 'heavy_pad'
           ? {
-              title: 'Ракета тяжеловата для старта',
-              hint: 'Выбери «К МКС» или добавь «Мощность»!',
+              title: '⚖️ Тяжеловата',
+              hint: 'Выбери МКС',
               color: '#FFD166',
             }
           : state.lastWhatIfFlags.includes('vertical_90')
             ? {
-                title: 'Взлетела высоко, но упала обратно',
-                hint: 'Наклони ползунок «Наклон вбок» влево ←',
+                title: '↑↓ Упала назад',
+                hint: 'Наклони ←',
                 color: '#FFD166',
               }
             : {
-                title: 'Мягкий спуск на парашюте',
-                hint: 'Подвинь «Наклон» левее или добавь «Мощность»!',
+                title: '🪂 На парашюте',
+                hint: '← или +🔥',
                 color: '#FFD166',
               };
 
@@ -198,12 +198,7 @@ export default function EarthIssLabHud({
           <LabProgressBadge body={EARTH_ISS_SPEC} />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#38D9F5]/45 bg-[#0F1E3A]/85 px-3.5 py-1.5 text-[12px] font-bold text-[#B8F0FF]">
-            <ShieldCheck size={15} className="text-[#2EE6A6]" />
-            <span>Беспилотная ракета</span>
-          </div>
-
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <WorldModeDock body={EARTH_ISS_SPEC} activeMode="lab" compact />
         </div>
 
@@ -212,8 +207,8 @@ export default function EarthIssLabHud({
             done={hasReachedOrbit}
             text={
               hasReachedOrbit
-                ? 'Ура! Ракета на орбите МКС! Попробуй разогнаться к другим планетам!'
-                : 'Задание: Выведи ракету на зелёное кольцо к станции МКС!'
+                ? '🟢 У МКС! Попробуй XL!'
+                : 'Построй зелёную дугу к МКС'
             }
           />
         )}
@@ -251,9 +246,6 @@ export default function EarthIssLabHud({
           <div className="scroll-region flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
             {/* Step 1: 3 big visual rocket presets */}
             <div className="cockpit-tile shrink-0 rounded-[18px] p-2.5">
-              <div className="mb-2 px-1 text-[13px] font-extrabold uppercase tracking-[0.04em] text-[#9FB2D4]">
-                Шаг 1 · Выбери ракету
-              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {ROCKET_PRESETS.map((preset) => {
                   const active = activePresetId === preset.id;
@@ -263,21 +255,18 @@ export default function EarthIssLabHud({
                       type="button"
                       disabled={controlsLocked}
                       onClick={() => handleSelectPreset(preset)}
-                      className={`flex min-h-[64px] cursor-pointer flex-col items-center justify-center rounded-[14px] border px-1 py-2 text-center transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
+                      className={`flex min-h-[68px] cursor-pointer flex-col items-center justify-center rounded-[14px] border px-1 py-2 text-center transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${
                         active
                           ? 'border-[#FFE0A3]/80 bg-[#F5A623] text-[#131926] shadow-[0_3px_14px_rgba(245,166,35,0.4)]'
                           : 'border-[#B8C6E0]/20 bg-[#141E36]/80 text-[#F4F7FC] hover:bg-[#223359]'
                       }`}
                     >
-                      <span className="font-display text-[13px] leading-tight font-bold">
+                      <Rocket
+                        size={preset.id === 'light' ? 16 : preset.id === 'iss' ? 20 : 24}
+                        strokeWidth={2.4}
+                      />
+                      <span className="font-display mt-0.5 text-[14px] leading-tight font-bold">
                         {preset.label}
-                      </span>
-                      <span
-                        className={`mt-0.5 text-[12px] leading-tight font-semibold ${
-                          active ? 'text-[#2B1F08]' : 'text-[#9FB2D4]'
-                        }`}
-                      >
-                        {preset.desc}
                       </span>
                     </button>
                   );
@@ -285,10 +274,10 @@ export default function EarthIssLabHud({
               </div>
             </div>
 
-            {/* Step 2: Мощность */}
+            {/* Step 2: 🔥 Мощность */}
             <div className="cockpit-tile shrink-0 rounded-[18px] px-3 pt-2 pb-4">
               <TactileSlider
-                label="Шаг 2 · Мощность"
+                label="🔥 Мощность"
                 valueLabel={`${state.thrustPct}%`}
                 value={state.thrustPct}
                 min={40}
@@ -297,8 +286,8 @@ export default function EarthIssLabHud({
                 accentColor="#F5A623"
                 disabled={controlsLocked}
                 markers={[
-                  { value: 45, label: 'Слабо', color: '#B8C6E0' },
-                  { value: 115, label: 'Сильно', color: '#FFD166' },
+                  { value: 45, label: '−', color: '#B8C6E0' },
+                  { value: 115, label: '+', color: '#FFD166' },
                 ]}
                 onChange={(thrustPct) =>
                   patchLabState({
@@ -309,10 +298,10 @@ export default function EarthIssLabHud({
               />
             </div>
 
-            {/* Step 3: Наклон вбок */}
+            {/* Step 3: ↗️ Наклон */}
             <div className="cockpit-tile shrink-0 rounded-[18px] px-3 pt-2 pb-4">
               <TactileSlider
-                label="Шаг 3 · Наклон вбок"
+                label="↗️ Наклон"
                 valueLabel={`${state.angleDeg}°`}
                 value={state.angleDeg}
                 min={35}
@@ -321,8 +310,8 @@ export default function EarthIssLabHud({
                 accentColor="#38D9F5"
                 disabled={controlsLocked}
                 markers={[
-                  { value: 40, label: '← Вбок', color: '#38D9F5' },
-                  { value: 86, label: 'Вверх ↑', color: '#B8C6E0' },
+                  { value: 40, label: '←', color: '#38D9F5' },
+                  { value: 86, label: '↑', color: '#B8C6E0' },
                 ]}
                 onChange={(angleDeg) =>
                   patchLabState({

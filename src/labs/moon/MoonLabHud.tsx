@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  CircleDot,
-  Feather,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleDot, Feather, RotateCcw, Sparkles } from 'lucide-react';
 import { MOON_SPEC } from '@/data/celestial/moon';
 import { getOrbiLine } from '@/data/orbiScripts';
 import {
@@ -217,6 +209,8 @@ export default function MoonLabHud({
       dedupeKey: 'jump_compare',
     });
     api.unlockFactCard('moon_f1');
+    const line = getOrbiLine('moon_jump_wow');
+    api.sayOrbi(line.text, line.mood, line.id);
     patchLabState({
       jumpNonce: state.jumpNonce + 1,
       jumpRunning: true,
@@ -259,65 +253,64 @@ export default function MoonLabHud({
           <LabProgressBadge body={MOON_SPEC} />
         </div>
 
-        {/* Row 2: Safety Badge + Mode Switcher Pills + unified compact WorldModeDock */}
+        {/* Row 2: Mode Switcher Pills + unified compact WorldModeDock */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="pointer-events-auto inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#2EE6A6]/55 bg-[#0C2420]/90 px-3 py-1.5 text-[12px] font-extrabold tracking-[0.04em] text-[#9CFFE0] shadow-md">
-              <ShieldCheck size={15} className="shrink-0 text-[#2EE6A6]" />
-              <span>Модель Луны</span>
-            </div>
-
-            <div className="pointer-events-auto cockpit-tile flex items-center gap-1 rounded-full p-1">
-              <button
-                type="button"
-                disabled={busyAny}
-                onClick={() => {
-                  api.playSfx('ui_toggle');
-                  patchLabState({ mode: 'drop' });
-                  const line = getOrbiLine('moon_drop_intro');
-                  api.sayOrbi(line.text, line.mood, line.id);
-                }}
-                className={`flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-                  state.mode === 'drop'
-                    ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
-                    : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
-                }`}
-              >
-                <Feather size={16} />
-                <span>Молоток и перо</span>
-              </button>
-              <button
-                type="button"
-                disabled={busyAny}
-                onClick={() => {
-                  api.playSfx('ui_toggle');
-                  patchLabState({ mode: 'crater' });
-                  const line = getOrbiLine('moon_crater_intro');
-                  api.sayOrbi(line.text, line.mood, line.id);
-                }}
-                className={`flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-                  state.mode === 'crater'
-                    ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
-                    : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
-                }`}
-              >
-                <CircleDot size={16} />
-                <span>Кратеры</span>
-              </button>
-            </div>
+          <div className="pointer-events-auto cockpit-tile flex items-center gap-1 rounded-full p-1">
+            <button
+              type="button"
+              disabled={busyAny}
+              onClick={() => {
+                api.playSfx('ui_toggle');
+                patchLabState({ mode: 'drop' });
+                const line = getOrbiLine('moon_drop_intro');
+                api.sayOrbi(line.text, line.mood, line.id);
+              }}
+              aria-label="Молоток и перо"
+              className={`flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-[14px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                state.mode === 'drop'
+                  ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
+                  : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
+              }`}
+            >
+              <Feather size={17} />
+              <span>Перо</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyAny}
+              onClick={() => {
+                api.playSfx('ui_toggle');
+                patchLabState({ mode: 'crater' });
+                const line = getOrbiLine('moon_crater_intro');
+                api.sayOrbi(line.text, line.mood, line.id);
+              }}
+              aria-label="Кратеры"
+              className={`flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-[14px] font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                state.mode === 'crater'
+                  ? 'bg-[#2EE6A6] text-[#0B1E1A] shadow-sm'
+                  : 'text-[#B8C6E0] hover:text-[#F4F7FC]'
+              }`}
+            >
+              <CircleDot size={17} />
+              <span>Кратеры</span>
+            </button>
           </div>
 
           <WorldModeDock body={MOON_SPEC} activeMode="lab" compact />
         </div>
 
         <MissionBanner
-          done={missionDone}
+          done={state.mode === 'crater' ? state.craterCount > 0 : missionDone}
           text={
-            !state.triedMoonDrop
-              ? 'Шаг 1/2: Сбрось молоток и перо на Луне!'
-              : !state.triedCraterMode
-                ? 'Шаг 2/2: Переключи на «Кратеры» и брось камень!'
-                : 'Готово! Ты проверил вакуум и лунные кратеры!'
+            state.mode === 'crater'
+              ? state.craterCount > 0
+                ? 'Кратер готов! Попробуй наискосок!'
+                : 'Нажми на Луну — брось камень'
+              : !state.triedMoonDrop
+                ? 'Сравни Землю и Луну'
+                : !state.triedCraterMode
+                  ? 'Нажми «Кратеры»'
+                  : 'Всё проверено!'
           }
         />
       </div>
@@ -334,12 +327,12 @@ export default function MoonLabHud({
             <>
               <div className="scroll-region flex min-h-0 flex-1 flex-col gap-2">
                 <TierPills
-                  label="Выбери место"
+                  label="Где"
                   value={state.dropGravity}
                   disabled={busyDrop}
                   options={[
-                    { value: 'earth', label: 'Земля' },
-                    { value: 'moon', label: 'Луна' },
+                    { value: 'earth', label: '🌍 Земля' },
+                    { value: 'moon', label: '🌙 Луна' },
                   ]}
                   onSelect={(dropGravity) => {
                     api.playSfx('ui_toggle');
@@ -347,31 +340,22 @@ export default function MoonLabHud({
                   }}
                 />
 
-                {/* Simple plain-Russian outcome card */}
-                <div className="cockpit-tile rounded-[14px] px-3 py-3 text-[13px] leading-snug">
+                {/* Visual icon indicator: air vs vacuum */}
+                <div className="cockpit-tile flex items-center justify-center gap-2 rounded-[14px] px-3 py-3 text-[15px] font-bold">
                   {state.dropGravity === 'earth' ? (
-                    <p className="font-semibold text-[#DCE8FA]">
-                      На Земле есть воздух — он тормозит лёгкое перо!
-                    </p>
+                    <span className="text-[#7EE4FF]">💨 Есть воздух</span>
                   ) : (
-                    <p className="font-semibold text-[#A8FFE2]">
-                      На Луне нет воздуха — молоток и перо упадут вместе!
-                    </p>
+                    <span className="text-[#A8FFE2]">✨ Нет воздуха</span>
                   )}
                 </div>
 
-                <div className="cockpit-tile rounded-[14px] px-3 py-2.5 text-[13px]">
-                  <div className="mb-1 text-[13px] font-bold text-[#A8BBE0]">
-                    Высота прыжка
-                  </div>
-                  <div className="tabular-nums flex items-center justify-between gap-2 text-[13px] text-[#F4F7FC]">
-                    <span className="text-[#38D9F5]">
-                      Земля: {jumpHeights.earthMeters.toFixed(1).replace('.', ',')} м
-                    </span>
-                    <span className="font-bold text-[#FFD166]">
-                      Луна: в 6 раз выше!
-                    </span>
-                  </div>
+                <div className="cockpit-tile flex items-center justify-between rounded-[14px] px-3 py-2.5 text-[13px] font-bold">
+                  <span className="text-[#38D9F5]">
+                    🌍 {jumpHeights.earthMeters.toFixed(1).replace('.', ',')} м
+                  </span>
+                  <span className="text-[#FFD166]">
+                    🌙 ×6 выше!
+                  </span>
                 </div>
                 {/* keep dropTimes referenced cleanly for future tooltip */}
                 <span className="sr-only">{dropTimes.moonVacuumSec}</span>

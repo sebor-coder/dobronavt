@@ -9,6 +9,12 @@ const LAB_CTA_LABELS: Record<string, string> = {
   moon: 'Опыт на Луне',
   sun: 'Где жить Земле?',
   mars: 'Марсоход',
+  mercury: 'Жар и лёд',
+  venus: 'Облака',
+  jupiter: 'Шторм и щит',
+  saturn: 'Кольца',
+  uranus: 'На боку',
+  neptune: 'Алмазы',
 };
 
 export interface WorldModeDockProps {
@@ -37,7 +43,7 @@ export function WorldModeDock({
   );
   const deepCardOpened = Boolean(entry?.deepCardOpened);
   const labLabel = compact ? 'Опыт' : LAB_CTA_LABELS[body.id] ?? 'Опыт';
-  const objectLabel = compact ? 'Планета' : 'Планета и Срез';
+  const objectLabel = compact ? 'Шар' : 'Шар и срез';
 
   const isObjectActive = activeMode === 'object' && !isFactOverlayOpen;
   const isLabActive = activeMode === 'lab' && !isFactOverlayOpen;

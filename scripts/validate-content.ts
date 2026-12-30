@@ -118,6 +118,15 @@ const REQUIRED_TEXTURES = [
   'mars_albedo.webp',
   'mars_bump.webp',
   'sun_albedo.webp',
+  'mercury_albedo.webp',
+  'mercury_bump.webp',
+  'venus_surface.webp',
+  'venus_clouds.webp',
+  'jupiter_albedo.webp',
+  'saturn_albedo.webp',
+  'saturn_ring.webp',
+  'uranus_albedo.webp',
+  'neptune_albedo.webp',
   'stars_milky_way.webp',
 ];
 const publicDir = path.join(process.cwd(), 'public');

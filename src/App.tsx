@@ -193,6 +193,34 @@ export function App() {
   const setRestRitualPhase = useAppStore((s) => s.setRestRitualPhase);
   const markRestWarningShown = useAppStore((s) => s.markRestWarningShown);
 
+  const [inspectSpinBoost, setInspectSpinBoost] = useState(false);
+  const [inspectWonderNonce, setInspectWonderNonce] = useState(0);
+
+  useEffect(() => {
+    setInspectSpinBoost(false);
+  }, [selectedBodyId, activeView]);
+
+  const handleTriggerWonder = useCallback(() => {
+    if (!selectedBodyId) return;
+    audioEngine.unlock();
+    audioEngine.playSfx('layer_ping');
+    setInspectWonderNonce((n) => n + 1);
+    const key = `inspect_wonder_${selectedBodyId}`;
+    const msgMap: Record<string, string> = {
+      sun: 'Вспышка на Солнце! Оно греет все планеты вокруг!',
+      mercury: 'У Меркурия нет воздуха — днём пекло, а ночью мороз!',
+      venus: 'Облака Венеры раскрылись! Там спрятаны тысячи вулканов!',
+      'earth-iss': 'Смотри, полярное сияние! Воздух Земли защищает нас от космоса!',
+      moon: 'Луна держит приливы морей на Земле! Нажми ещё раз!',
+      mars: 'Пылевой вихрь на Марсе! Вся планета рыжая от ржавчины!',
+      jupiter: 'Гигантская молния! Юпитер больше тысячи наших Земель!',
+      saturn: 'Блеск! Кольца Сатурна — это миллионы летающих льдинок!',
+      uranus: 'Уран катится на боку! Его кольца стоят почти вертикально!',
+      neptune: 'Ух, какой синий ветер! На Нептуне он быстрее самолёта!',
+    };
+    useAppStore.getState().sayOrbi(msgMap[selectedBodyId] ?? 'Ух ты!', 'amazed', key);
+  }, [selectedBodyId]);
+
   const reducedMotion = useReducedMotionPreference();
   const selectedBody = getCelestialBody(selectedBodyId);
   const activeLabModule =
@@ -402,7 +430,13 @@ export function App() {
         selectedBodyId === 'earth-iss' ||
         selectedBodyId === 'moon' ||
         selectedBodyId === 'sun' ||
-        selectedBodyId === 'mars'
+        selectedBodyId === 'mars' ||
+        selectedBodyId === 'mercury' ||
+        selectedBodyId === 'venus' ||
+        selectedBodyId === 'jupiter' ||
+        selectedBodyId === 'saturn' ||
+        selectedBodyId === 'uranus' ||
+        selectedBodyId === 'neptune'
       ) {
         audioEngine.setAmbientMood(selectedBodyId);
         return;
@@ -487,7 +521,13 @@ export function App() {
           <SolarMapScene paused={paused || !showSolarMap} visible={showSolarMap} />
 
           {activeView === 'object' && selectedBodyId && (
-            <ObjectInspectScene bodyId={selectedBodyId} paused={paused} />
+            <ObjectInspectScene
+              bodyId={selectedBodyId}
+              paused={paused}
+              spinBoost={inspectSpinBoost}
+              wonderPulseNonce={inspectWonderNonce}
+              onDirectPlanetTap={handleTriggerWonder}
+            />
           )}
 
           {activeView === 'lab' && activeLazyLab && labApi && (
@@ -510,6 +550,13 @@ export function App() {
           <ObjectInspectHud
             body={selectedBody}
             onZoomDelta={(delta) => requestInspectZoom(delta)}
+            spinBoost={inspectSpinBoost}
+            onToggleSpinBoost={() => {
+              audioEngine.unlock();
+              audioEngine.playSfx('ui_toggle');
+              setInspectSpinBoost((v) => !v);
+            }}
+            onTriggerWonder={handleTriggerWonder}
           />
         )}
 

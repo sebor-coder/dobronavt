@@ -1162,12 +1162,12 @@ export default function MoonLabScene({ api, labState, patchLabState }: MiniLabSc
             <mesh geometry={res.featherVaneGeo} material={res.featherMat} />
           </group>
 
-          {/* Soft upward air resistance arrows beneath Earth feather */}
+          {/* Prominent upward blue air-resistance arrows beneath Earth feather */}
           <group ref={earthDragRef} visible={false}>
-            <mesh position={[-0.08, 0, 0]} geometry={res.shaftGeo} material={res.airDragMat} scale={[0.7, 0.28, 0.7]} />
-            <mesh position={[-0.08, 0.18, 0]} geometry={res.coneGeo} material={res.airDragMat} scale={[0.7, 0.7, 0.7]} />
-            <mesh position={[0.08, -0.04, 0]} geometry={res.shaftGeo} material={res.airDragMat} scale={[0.7, 0.24, 0.7]} />
-            <mesh position={[0.08, 0.12, 0]} geometry={res.coneGeo} material={res.airDragMat} scale={[0.7, 0.7, 0.7]} />
+            <mesh position={[-0.12, -0.02, 0]} geometry={res.shaftGeo} material={res.airDragMat} scale={[1.05, 0.44, 1.05]} />
+            <mesh position={[-0.12, 0.24, 0]} geometry={res.coneGeo} material={res.airDragMat} scale={[1.05, 1.05, 1.05]} />
+            <mesh position={[0.12, -0.06, 0]} geometry={res.shaftGeo} material={res.airDragMat} scale={[1.05, 0.38, 1.05]} />
+            <mesh position={[0.12, 0.18, 0]} geometry={res.coneGeo} material={res.airDragMat} scale={[1.05, 1.05, 1.05]} />
           </group>
 
           {/* Cute stylized astronaut jumping on Earth pad */}

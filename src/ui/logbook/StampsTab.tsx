@@ -1,7 +1,7 @@
 import { ArrowRight, Award, BookOpen, Check, Circle, Star } from 'lucide-react';
 import { audioEngine } from '@/audio/AudioEngine';
 import { BRANCH_META } from '@/data/branches';
-import { CELESTIAL_BY_ID, STAGE_1_BODY_IDS } from '@/data/celestial';
+import { CELESTIAL_BY_ID, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
 import { useAppStore } from '@/store/useAppStore';
 import { BranchIcon, CockpitButton } from '@/ui/components';
 
@@ -10,8 +10,8 @@ export function StampsTab() {
   const openObject = useAppStore((s) => s.openObject);
 
   return (
-    <div className="grid h-full grid-cols-2 grid-rows-2 gap-4">
-      {STAGE_1_BODY_IDS.map((bodyId) => {
+    <div className="scroll-region grid h-full grid-cols-2 gap-3.5 pr-1">
+      {SOLAR_SYSTEM_BODY_IDS.map((bodyId) => {
         const body = CELESTIAL_BY_ID[bodyId];
         if (!body) return null;
 

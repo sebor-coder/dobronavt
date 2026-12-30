@@ -26,6 +26,15 @@ const JOBS: TextureJob[] = [
   { source: '2k_mars.jpg', out: 'mars_albedo.webp', width: 1024, height: 512, quality: 85, transform: 'albedo' },
   { source: '2k_mars.jpg', out: 'mars_bump.webp', width: 1024, height: 512, quality: 82, transform: 'bump' },
   { source: '2k_sun.jpg', out: 'sun_albedo.webp', width: 1024, height: 512, quality: 85, transform: 'albedo' },
+  { source: '2k_mercury.jpg', out: 'mercury_albedo.webp', width: 1024, height: 512, quality: 84, transform: 'albedo' },
+  { source: '2k_mercury.jpg', out: 'mercury_bump.webp', width: 1024, height: 512, quality: 80, transform: 'bump' },
+  { source: '2k_venus_surface.jpg', out: 'venus_surface.webp', width: 1024, height: 512, quality: 84, transform: 'albedo' },
+  { source: '2k_venus_atmosphere.jpg', out: 'venus_clouds.webp', width: 1024, height: 512, quality: 82, transform: 'albedo' },
+  { source: '2k_jupiter.jpg', out: 'jupiter_albedo.webp', width: 1024, height: 512, quality: 85, transform: 'albedo' },
+  { source: '2k_saturn.jpg', out: 'saturn_albedo.webp', width: 1024, height: 512, quality: 85, transform: 'albedo' },
+  { source: '2k_saturn_ring_alpha.png', out: 'saturn_ring.webp', width: 1024, height: 128, quality: 86, transform: 'albedo' },
+  { source: '2k_uranus.jpg', out: 'uranus_albedo.webp', width: 1024, height: 512, quality: 84, transform: 'albedo' },
+  { source: '2k_neptune.jpg', out: 'neptune_albedo.webp', width: 1024, height: 512, quality: 84, transform: 'albedo' },
   { source: '2k_stars_milky_way.jpg', out: 'stars_milky_way.webp', width: 2048, height: 1024, quality: 82, transform: 'milkyway' },
 ];
 

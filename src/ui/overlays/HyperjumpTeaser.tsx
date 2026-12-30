@@ -1,15 +1,15 @@
 import { ArrowLeft, Gem, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { STAGE_1_BODY_IDS } from '@/data/celestial';
+import { HYPERJUMP_REQUIRED_CORES, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
 import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
 import { CockpitButton } from '@/ui/components';
 import { TopBar } from '@/ui/hud/TopBar';
 import { OrbiAvatar } from '@/ui/orbi';
 
 const UPCOMING_WORLDS = [
-  { name: 'Сатурн', color: '#FFB84D' },
-  { name: 'Юпитер', color: '#FF8266' },
   { name: 'Чёрная дыра', color: '#A78BFA' },
+  { name: 'Туманность', color: '#38D9F5' },
+  { name: 'Экзопланеты', color: '#2EE6A6' },
 ];
 
 export function HyperjumpTeaser() {
@@ -17,7 +17,7 @@ export function HyperjumpTeaser() {
   const logbook = useAppStore((s) => s.logbook);
   const goToMap = useAppStore((s) => s.goToMap);
   const coreCount = getCoreStampCount(logbook);
-  const isReady = coreCount >= STAGE_1_BODY_IDS.length;
+  const isReady = coreCount >= HYPERJUMP_REQUIRED_CORES;
 
   return (
     <div className="safe-hud fixed inset-0 z-30 flex flex-col justify-between bg-[#090E22]/72">
@@ -37,7 +37,7 @@ export function HyperjumpTeaser() {
             <div className="cockpit-tile -mt-2 inline-flex items-center gap-2 rounded-full border-[#38D9F5]/55 px-4 py-1.5 text-[14px] font-bold text-[#38D9F5]">
               <Gem size={17} />
               <span className="tabular-nums">
-                Заряд: {coreCount}/{STAGE_1_BODY_IDS.length}
+                Заряд: {coreCount}/{SOLAR_SYSTEM_BODY_IDS.length}
               </span>
             </div>
           </div>
@@ -49,7 +49,7 @@ export function HyperjumpTeaser() {
               <span>
                 {isReady
                   ? 'Статус: Старший Капитан'
-                  : `До прыжка осталось: ${STAGE_1_BODY_IDS.length - coreCount}`}
+                  : `До прыжка осталось: ${Math.max(0, HYPERJUMP_REQUIRED_CORES - coreCount)}`}
               </span>
             </div>
 

@@ -5,7 +5,7 @@ export interface CaptainProfile {
   droidName: DroidNameOption;
   createdAt: string;
   onboardingSeen: boolean;
-  rankTitle: 'Капитан' | 'Старший Капитан';
+  rankTitle: 'Капитан' | 'Старший Капитан' | 'Мастер Космоса';
 }
 
 export interface LogbookEntry {

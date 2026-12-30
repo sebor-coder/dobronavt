@@ -271,14 +271,10 @@ export function MarsLabHud({
           <WorldModeDock body={MARS_SPEC} activeMode="lab" compact />
         </div>
 
-        {/* Row 3: MissionBanner strictly below WorldModeDock */}
+        {/* Row 3: Compact icon MissionBanner */}
         <MissionBanner
           done={hasCoreStamp}
-          text={
-            hasCoreStamp
-              ? 'Отлично! Следы древней воды найдены! Попробуй ещё «Бурю»!'
-              : 'Найди следы древней воды в светлом русле: нажми на камень или жми «РАДАР ВОДЫ»!'
-          }
+          text={hasCoreStamp ? 'Вода найдена!' : 'Найди воду в русле'}
         />
 
         {/* Open-center left & right floating instrument clusters */}
@@ -352,9 +348,6 @@ export function MarsLabHud({
                 </div>
                 <div className="tabular-nums font-display text-[22px] font-bold text-[#F4F7FC]">
                   {state.scannedSpotIds.length}/5
-                </div>
-                <div className="text-[12px] font-semibold text-[#B8C6E0]">
-                  Нажми на камень
                 </div>
               </div>
             </GlassPanel>
@@ -462,7 +455,7 @@ export function MarsLabHud({
             onClick={() => dispatchToolAction('drill')}
             className="min-h-[60px]"
           >
-            РАДАР ВОДЫ
+            ВОДА
           </CockpitButton>
           <CockpitButton
             variant="secondary"
@@ -480,7 +473,7 @@ export function MarsLabHud({
             }}
             className="min-h-[60px]"
           >
-            {lastSpot ? lastSpot.shortMineral : 'СОСТАВ'}
+            {lastSpot ? lastSpot.shortMineral : 'ПРОБА'}
           </CockpitButton>
         </div>
       </div>

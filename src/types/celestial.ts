@@ -23,7 +23,12 @@ export type ProceduralTextureId =
   | 'moon'
   | 'sun'
   | 'mars'
+  | 'mercury'
+  | 'venus'
+  | 'jupiter'
   | 'saturn'
+  | 'uranus'
+  | 'neptune'
   | 'generic_rock'
   | 'generic_gas';
 
@@ -116,7 +121,14 @@ export interface CompareStatsSpec {
   gravityEarthRatio: number;
   temperatureLabel: string;
   dayLengthLabel: string;
-  climateIcon: 'frozen' | 'comfort' | 'cold_dust' | 'plasma';
+  climateIcon:
+    | 'frozen'
+    | 'comfort'
+    | 'cold_dust'
+    | 'plasma'
+    | 'hot_clouds'
+    | 'gas_storm'
+    | 'ice_wind';
   noJumpNote?: string;
 }
 

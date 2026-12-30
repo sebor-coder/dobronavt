@@ -496,6 +496,145 @@ function generateMars(ctx: CanvasRenderingContext2D): void {
   ctx.restore();
 }
 
+function generateMercury(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cLight = hexToRgb('#B8AEA2');
+  const cMid = hexToRgb('#8C837A');
+  const cDark = hexToRgb('#5F5852');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const n = fbmPeriodic(u, v, 8, 4, 4, 311);
+      const rgb = n > 0.55 ? mixRgb(cMid, cLight, (n - 0.55) / 0.45) : mixRgb(cDark, cMid, n / 0.55);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const rng = createRng(4111);
+  for (let i = 0; i < 42; i++) {
+    drawCrater(ctx, rng() * TEX_WIDTH, 16 + rng() * (TEX_HEIGHT - 32), 3 + rng() * 14, i % 6 === 0, rng);
+  }
+}
+
+function generateVenus(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cLight = hexToRgb('#F6E0A8');
+  const cMid = hexToRgb('#DDA85B');
+  const cDark = hexToRgb('#A86F32');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const swirl = fbmPeriodic(u, v, 4, 6, 4, 521) * 0.14;
+      const band = Math.sin((v + swirl) * Math.PI * 8) * 0.5 + 0.5;
+      const rgb = mixRgb(mixRgb(cDark, cMid, band), cLight, Math.pow(band, 2) * 0.55);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function generateJupiter(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cCream = hexToRgb('#F1E2CB');
+  const cOchre = hexToRgb('#D49B6A');
+  const cRust = hexToRgb('#A6613F');
+  const cBrown = hexToRgb('#6E4937');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const turb = fbmPeriodic(u, v, 6, 10, 4, 809) * 0.05;
+      const b = Math.sin((v + turb) * Math.PI * 18) * 0.5 + 0.5;
+      const b2 = Math.cos((v - turb * 0.8) * Math.PI * 9) * 0.5 + 0.5;
+      const base = mixRgb(cRust, cOchre, b);
+      const rgb = mixRgb(mixRgb(cBrown, base, 0.72), cCream, b2 * 0.45);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Great Red Spot
+  ctx.save();
+  ctx.fillStyle = '#C95638';
+  ctx.beginPath();
+  ctx.ellipse(TEX_WIDTH * 0.62, TEX_HEIGHT * 0.64, 34, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E67A50';
+  ctx.beginPath();
+  ctx.ellipse(TEX_WIDTH * 0.62, TEX_HEIGHT * 0.64, 21, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function generateUranus(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cTop = hexToRgb('#BCEFF5');
+  const cMid = hexToRgb('#7FD5E3');
+  const cPole = hexToRgb('#59AEC2');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const soft = fbmPeriodic(u, v, 3, 4, 2, 911) * 0.05;
+      const band = Math.cos((v - 0.5 + soft) * Math.PI * 2) * 0.5 + 0.5;
+      const rgb = mixRgb(mixRgb(cPole, cMid, band), cTop, Math.pow(band, 2) * 0.45);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function generateNeptune(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cDeep = hexToRgb('#1E44A8');
+  const cMid = hexToRgb('#2D63D9');
+  const cBright = hexToRgb('#74B8FF');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const turb = fbmPeriodic(u, v, 5, 8, 3, 1021) * 0.06;
+      const band = Math.sin((v + turb) * Math.PI * 10) * 0.5 + 0.5;
+      const streak = Math.pow(Math.max(0, Math.sin((u * 3 + v * 12 + turb * 5) * Math.PI)), 10);
+      const rgb = mixRgb(mixRgb(cDeep, cMid, band), cBright, streak * 0.65);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 function generateSaturn(ctx: CanvasRenderingContext2D): void {
   const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
   const data = img.data;
@@ -598,8 +737,23 @@ export function generateProceduralTexture(id: ExtendedProceduralTextureId): THRE
     case 'mars':
       generateMars(ctx);
       break;
+    case 'mercury':
+      generateMercury(ctx);
+      break;
+    case 'venus':
+      generateVenus(ctx);
+      break;
+    case 'jupiter':
+      generateJupiter(ctx);
+      break;
     case 'saturn':
       generateSaturn(ctx);
+      break;
+    case 'uranus':
+      generateUranus(ctx);
+      break;
+    case 'neptune':
+      generateNeptune(ctx);
       break;
     case 'generic_rock':
       generateGenericRock(ctx);

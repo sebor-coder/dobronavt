@@ -150,6 +150,37 @@ function createDustSprite(): THREE.CanvasTexture {
   return tex;
 }
 
+function RiverGlowHint({ active }: { active: boolean }) {
+  const geo = useMemo(() => new THREE.PlaneGeometry(2.1, 15.5), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#38D9F5',
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    []
+  );
+  useEffect(() => {
+    return () => {
+      geo.dispose();
+      mat.dispose();
+    };
+  }, [geo, mat]);
+  return (
+    <mesh
+      geometry={geo}
+      material={mat}
+      visible={active}
+      position={[0, 0.08, 0]}
+      rotation={[-Math.PI / 2, 0, -0.08]}
+      raycast={() => null}
+    />
+  );
+}
+
 export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps) {
   const { camera, scene } = useThree();
   const state = readMarsLabState(labState);
@@ -959,6 +990,8 @@ export function MarsLabScene({ api, labState, patchLabState }: MiniLabSceneProps
           })
         )}
       </group>
+
+      <RiverGlowHint active={state.pendingAction?.tool === 'drill'} />
 
       {/* Thin cyan laser beam */}
       <mesh

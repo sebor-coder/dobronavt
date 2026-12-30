@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
-import { STAGE_1_BODY_IDS } from '@/data/celestial';
+import { HYPERJUMP_REQUIRED_CORES, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
 import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
 
 export interface TopBarProps {
@@ -33,7 +33,6 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 export function TopBar({
   mode = 'subview',
   title,
-  subtitle,
   backLabel = 'В космос',
   onBack,
   showHyperjump = false,
@@ -51,8 +50,8 @@ export function TopBar({
   const openParentalGate = useAppStore((s) => s.openParentalGate);
 
   const coreCount = getCoreStampCount(logbook);
-  const totalCore = STAGE_1_BODY_IDS.length;
-  const isHyperjumpReady = coreCount >= totalCore;
+  const totalCore = SOLAR_SYSTEM_BODY_IDS.length;
+  const isHyperjumpReady = coreCount >= HYPERJUMP_REQUIRED_CORES;
 
   // Long-press state for Parental Gate gear icon
   const [holdProgress, setHoldProgress] = useState(0);
@@ -237,21 +236,16 @@ export function TopBar({
               <>
                 <Star size={19} className="text-[#FFD166]" fill="#FFD166" />
                 <span className="tabular-nums font-display text-[15px] font-bold text-[#F4F7FC]">
-                  Миссии: {coreCount}/{totalCore}
+                  {coreCount}/{totalCore}
                 </span>
               </>
             )}
           </motion.button>
         ) : title ? (
-          <div className="cockpit-tile flex min-h-[56px] max-w-[380px] flex-col items-center justify-center rounded-[20px] px-5 py-1.5 text-center">
+          <div className="cockpit-tile flex min-h-[50px] max-w-[340px] flex-col items-center justify-center rounded-[18px] px-5 py-1 text-center">
             <div className="font-display truncate text-[18px] font-bold leading-tight text-[#F4F7FC]">
               {title}
             </div>
-            {subtitle && (
-              <div className="truncate text-[12px] font-semibold text-[#B8C6E0]">
-                {subtitle}
-              </div>
-            )}
           </div>
         ) : null}
       </div>

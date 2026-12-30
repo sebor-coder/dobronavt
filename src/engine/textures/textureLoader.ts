@@ -6,7 +6,7 @@ import {
   generateProceduralTexture,
 } from './procedural';
 
-const MAX_PROCEDURAL_CACHE_SIZE = 8;
+const MAX_PROCEDURAL_CACHE_SIZE = 14;
 
 const proceduralCache = new Map<ExtendedProceduralTextureId, THREE.CanvasTexture>();
 const realTextureCache = new Map<string, THREE.Texture>();
@@ -36,6 +36,7 @@ export interface PlanetTextureBundle {
   normal?: THREE.Texture;
   bump?: THREE.Texture;
   specular?: THREE.Texture;
+  ring?: THREE.Texture;
   /** True once real NASA / Solar System Scope WebP maps are active. */
   isReal: boolean;
 }
@@ -47,6 +48,7 @@ interface RealTextureSpec {
   normal?: string;
   bump?: string;
   specular?: string;
+  ring?: string;
 }
 
 const REAL_TEXTURE_MANIFEST: Partial<Record<ProceduralTextureId, RealTextureSpec>> = {
@@ -67,6 +69,27 @@ const REAL_TEXTURE_MANIFEST: Partial<Record<ProceduralTextureId, RealTextureSpec
   },
   sun: {
     map: 'sun_albedo.webp',
+  },
+  mercury: {
+    map: 'mercury_albedo.webp',
+    bump: 'mercury_bump.webp',
+  },
+  venus: {
+    map: 'venus_surface.webp',
+    clouds: 'venus_clouds.webp',
+  },
+  jupiter: {
+    map: 'jupiter_albedo.webp',
+  },
+  saturn: {
+    map: 'saturn_albedo.webp',
+    ring: 'saturn_ring.webp',
+  },
+  uranus: {
+    map: 'uranus_albedo.webp',
+  },
+  neptune: {
+    map: 'neptune_albedo.webp',
   },
 };
 
@@ -138,13 +161,14 @@ function loadRealBundleAsync(id: ProceduralTextureId): Promise<PlanetTextureBund
 
   const promise = (async (): Promise<PlanetTextureBundle | null> => {
     try {
-      const [map, clouds, night, normal, bump, specular] = await Promise.all([
+      const [map, clouds, night, normal, bump, specular, ring] = await Promise.all([
         loadSingleTextureAsync(spec.map, true),
         spec.clouds ? loadSingleTextureAsync(spec.clouds, true).catch(() => undefined) : Promise.resolve(undefined),
         spec.night ? loadSingleTextureAsync(spec.night, true).catch(() => undefined) : Promise.resolve(undefined),
         spec.normal ? loadSingleTextureAsync(spec.normal, false).catch(() => undefined) : Promise.resolve(undefined),
         spec.bump ? loadSingleTextureAsync(spec.bump, false).catch(() => undefined) : Promise.resolve(undefined),
         spec.specular ? loadSingleTextureAsync(spec.specular, false).catch(() => undefined) : Promise.resolve(undefined),
+        spec.ring ? loadSingleTextureAsync(spec.ring, true).catch(() => undefined) : Promise.resolve(undefined),
       ]);
 
       const bundle: PlanetTextureBundle = {
@@ -154,6 +178,7 @@ function loadRealBundleAsync(id: ProceduralTextureId): Promise<PlanetTextureBund
         normal,
         bump,
         specular,
+        ring,
         isReal: true,
       };
       realBundleCache.set(id, bundle);

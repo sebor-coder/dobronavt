@@ -30,8 +30,8 @@ function formatRuInt(n: number): string {
 }
 
 const MODE_OPTIONS: { id: SunLabMode; label: string; icon: typeof SunIcon }[] = [
-  { id: 'zone', label: 'Где жить Земле?', icon: SunIcon },
-  { id: 'scale', label: 'Сколько Земель?', icon: Maximize2 },
+  { id: 'zone', label: 'Зона', icon: SunIcon },
+  { id: 'scale', label: 'Размер', icon: Maximize2 },
 ];
 
 const SLIDER_MARKERS = [
@@ -54,9 +54,9 @@ const ZONE_META: Record<
   }
 > = {
   hot: {
-    valueLabel: '🔥 Очень жарко',
-    title: 'На модели вода стала паром!',
-    sub: 'Подвинь ползунок правее →',
+    valueLabel: '💨 Пар',
+    title: '🔥 Очень жарко',
+    sub: '→ Правее',
     accent: '#FF9B73',
     bg: 'rgba(62, 30, 26, 0.92)',
     border: 'rgba(255, 132, 92, 0.6)',
@@ -64,9 +64,9 @@ const ZONE_META: Record<
     orbiKey: 'sun_too_hot',
   },
   life: {
-    valueLabel: '🌿 В самый раз!',
-    title: 'Вода жидкая — можно жить!',
-    sub: 'Вот уютная зелёная зона Земли!',
+    valueLabel: '💧 Море',
+    title: '🌿 В самый раз!',
+    sub: '🌿 Земля',
     accent: '#2EE6A6',
     bg: 'rgba(18, 48, 44, 0.92)',
     border: 'rgba(46, 230, 166, 0.7)',
@@ -74,9 +74,9 @@ const ZONE_META: Record<
     orbiKey: 'sun_zone_found',
   },
   cold: {
-    valueLabel: '❄️ Очень холодно',
-    title: 'Вода замёрзла в лёд!',
-    sub: 'Подвинь ползунок левее ←',
+    valueLabel: '🧊 Лёд',
+    title: '❄️ Очень холодно',
+    sub: '← Левее',
     accent: '#7EE4FF',
     bg: 'rgba(18, 36, 58, 0.92)',
     border: 'rgba(110, 226, 255, 0.6)',
@@ -346,9 +346,9 @@ export function SunLabHud({
           text={
             mode === 'zone'
               ? hasFoundLifeZone
-                ? 'Найдено! В зелёной зоне Земле тепло и уютно!'
-                : 'Подвинь Землю ползунком в зелёную зону, где вода жидкая!'
-              : 'Сравни размер Солнца и Земли — нажимай кнопки внизу!'
+                ? 'В самый раз!'
+                : 'Найди зелёную зону'
+              : 'Сравни размеры!'
           }
         />
       </div>
@@ -390,9 +390,9 @@ export function SunLabHud({
                   </span>
                 </motion.div>
 
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#38D9F5]/40 bg-[#0D1E36]/90 px-3 py-1 text-[13px] font-semibold text-[#D6F3FF]">
-                  <ShieldCheck size={15} className="shrink-0 text-[#38D9F5]" />
-                  <span>Учебная модель · настоящая Земля в порядке</span>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-[#38D9F5]/40 bg-[#0D1E36]/90 px-2.5 py-1 text-[12px] font-semibold text-[#D6F3FF]">
+                  <ShieldCheck size={14} className="shrink-0 text-[#38D9F5]" />
+                  <span>Модель</span>
                 </div>
               </div>
 

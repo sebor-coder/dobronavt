@@ -35,8 +35,9 @@ MANIFEST_TS_PATH = ROOT / "src" / "data" / "orbiVoiceManifest.ts"
 CACHE_JSON_PATH = OUT_AUDIO_DIR / ".voice-cache.json"
 
 EDGE_VOICE = "ru-RU-DmitryNeural"
-EDGE_RATE = "+6%"
-EDGE_PITCH = "+10Hz"
+EDGE_RATE = "+20%"
+EDGE_PITCH = "+8Hz"
+DEFAULT_SPEED = 1.20
 
 EXTRA_LINES: dict[str, str] = {
     "map_rotate_hint": "Крути космос пальцем во все стороны и нажми на любую планету!",
@@ -204,10 +205,56 @@ def write_manifest(entries: list[tuple[str, str]]) -> None:
     MANIFEST_TS_PATH.write_text(ts_content, encoding="utf-8")
 
 
+def get_ffmpeg_bin() -> str | None:
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        return ffmpeg_bin
+    try:
+        import imageio_ffmpeg  # type: ignore[import-untyped]
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def apply_atempo(mp3_bytes: bytes, speed: float, ffmpeg_bin: str | None) -> bytes:
+    if not ffmpeg_bin or abs(speed - 1.0) < 0.02:
+        return mp3_bytes
+    with tempfile.TemporaryDirectory() as tmpdir:
+        in_p = Path(tmpdir) / "in.mp3"
+        out_p = Path(tmpdir) / "out.mp3"
+        in_p.write_bytes(mp3_bytes)
+        subprocess.run(
+            [
+                ffmpeg_bin,
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                str(in_p),
+                "-filter:a",
+                f"atempo={speed:.2f}",
+                "-codec:a",
+                "libmp3lame",
+                "-q:a",
+                "4",
+                str(out_p),
+            ],
+            check=True,
+        )
+        return out_p.read_bytes()
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--provider", choices=["gtts", "edge"], default="gtts")
+    parser.add_argument("--provider", choices=["edge", "gtts", "auto"], default="auto")
+    parser.add_argument("--speed", type=float, default=DEFAULT_SPEED)
     args = parser.parse_args()
+
+    rate_pct = max(-20, min(50, round((args.speed - 1.0) * 100)))
+    global EDGE_RATE
+    EDGE_RATE = f"{rate_pct:+d}%"
+
+    ffmpeg_bin = get_ffmpeg_bin()
 
     OUT_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     cache: dict[str, str] = {}
@@ -222,53 +269,59 @@ async def main() -> None:
     lines.update(EXTRA_LINES)
     lines.update(parse_celestial_cards())
 
-    print(f"Ensuring {len(lines)} Russian voice MP3 files via provider={args.provider}...")
+    # Determine active provider for auto mode
+    active_provider = args.provider
+    if active_provider == "auto":
+        try:
+            test_bytes = await synth_edge_chunk("Привет")
+            active_provider = "edge" if len(test_bytes) > 500 else "gtts"
+        except Exception:
+            active_provider = "gtts"
+            print("ℹ️ edge-tts unavailable, falling back to gTTS + ffmpeg atempo.")
+
+    print(f"Ensuring {len(lines)} fast Russian voice MP3 files via provider={active_provider}, speed={args.speed:.2f}x (edge rate={EDGE_RATE})...")
 
     entries: list[tuple[str, str]] = []
     generated = 0
     for key, text in sorted(lines.items()):
         fname = safe_filename(key)
         out_path = OUT_AUDIO_DIR / fname
-        sig = f"{args.provider}|{EDGE_VOICE if args.provider == 'edge' else 'ru-google'}|{text}"
+        sig = f"{active_provider}|spd={args.speed:.2f}|{EDGE_VOICE if active_provider == 'edge' else 'ru-google'}|{text}"
         digest = hashlib.sha256(sig.encode("utf-8")).hexdigest()[:16]
 
-        if cache.get(key) == digest and out_path.exists() and out_path.stat().st_size > 2000:
+        if cache.get(key) == digest and out_path.exists() and out_path.stat().st_size > 1500:
             entries.append((key, fname))
             continue
 
-        # Google Translate TTS rejects queries > ~200 chars (HTTP 400), so chunk at 155
-        # and concat cleanly via ffmpeg (PATH or imageio_ffmpeg) into ONE valid MP3 stream!
-        max_chars = 155 if args.provider == "gtts" else 220
+        max_chars = 155 if active_provider == "gtts" else 220
         chunks = split_into_chunks(text, max_chars=max_chars)
-        ffmpeg_bin = shutil.which("ffmpeg")
-        if not ffmpeg_bin:
-            try:
-                import imageio_ffmpeg  # type: ignore[import-untyped]
-                ffmpeg_bin = imageio_ffmpeg.get_ffmpeg_exe()
-            except Exception:
-                ffmpeg_bin = None
+
+        async def synth_one(ch: str) -> bytes:
+            if active_provider == "edge":
+                return await synth_edge_chunk(ch)
+            data = fetch_gtts_chunk(ch)
+            time.sleep(0.06)
+            return data
 
         if len(chunks) == 1:
-            data = fetch_gtts_chunk(chunks[0]) if args.provider == "gtts" else await synth_edge_chunk(chunks[0])
-            if args.provider == "gtts":
-                time.sleep(0.08)
-            out_path.write_bytes(data)
+            raw = await synth_one(chunks[0])
+            if active_provider == "gtts":
+                raw = apply_atempo(raw, args.speed, ffmpeg_bin)
+            out_path.write_bytes(raw)
         elif ffmpeg_bin:
             with tempfile.TemporaryDirectory() as tmpdir:
                 tmp_path = Path(tmpdir)
                 part_paths: list[Path] = []
                 for idx, ch in enumerate(chunks):
                     part = tmp_path / f"part_{idx}.mp3"
-                    data = fetch_gtts_chunk(ch) if args.provider == "gtts" else await synth_edge_chunk(ch)
-                    if args.provider == "gtts":
-                        time.sleep(0.08)
-                    part.write_bytes(data)
+                    part.write_bytes(await synth_one(ch))
                     part_paths.append(part)
                 list_file = tmp_path / "concat.txt"
                 list_file.write_text(
                     "\n".join(f"file '{p.as_posix()}'" for p in part_paths),
                     encoding="utf-8",
                 )
+                merged = tmp_path / "merged.mp3"
                 subprocess.run(
                     [
                         ffmpeg_bin,
@@ -283,16 +336,17 @@ async def main() -> None:
                         str(list_file),
                         "-c",
                         "copy",
-                        str(out_path),
+                        str(merged),
                     ],
                     check=True,
                 )
+                final_bytes = merged.read_bytes()
+                if active_provider == "gtts":
+                    final_bytes = apply_atempo(final_bytes, args.speed, ffmpeg_bin)
+                out_path.write_bytes(final_bytes)
         else:
-            # Fallback if ffmpeg is unavailable: synthesize single whole utterance to keep MP3 valid
-            data = fetch_gtts_chunk(text) if args.provider == "gtts" else await synth_edge_chunk(text)
-            if args.provider == "gtts":
-                time.sleep(0.08)
-            out_path.write_bytes(data)
+            raw = await synth_one(text)
+            out_path.write_bytes(raw)
 
         cache[key] = digest
         generated += 1

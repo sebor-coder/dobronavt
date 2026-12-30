@@ -503,7 +503,19 @@ export default function EarthIssLabScene({ api, labState, patchLabState }: MiniL
     attr.needsUpdate = true;
     resources.previewBuf.geo.setDrawRange(0, PREVIEW_POINTS);
     resources.previewLine.computeLineDistances();
-  }, [state.angleDeg, resources]);
+
+    // Live color-coded preview so a 7-year-old immediately sees when the rocket will hit orbit!
+    if (simResult.outcome === 'orbit') {
+      resources.previewMat.color.set('#2EE6A6');
+      resources.previewMat.opacity = 0.95;
+    } else if (simResult.outcome === 'escape') {
+      resources.previewMat.color.set('#38D9F5');
+      resources.previewMat.opacity = 0.85;
+    } else {
+      resources.previewMat.color.set('#FFB534');
+      resources.previewMat.opacity = 0.72;
+    }
+  }, [state.angleDeg, simResult.outcome, resources]);
 
   // Visual proportions reflecting tank & engine selections
   const tankScaleY = state.tank === 'small' ? 0.72 : state.tank === 'medium' ? 1.0 : 1.32;

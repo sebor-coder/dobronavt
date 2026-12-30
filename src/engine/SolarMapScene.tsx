@@ -9,72 +9,68 @@ import type { CelestialBodySpec } from '@/types';
 import { mapLabelDomRefs, mapLabelHoveredId } from './mapLabelProjection';
 import { PlanetRenderer } from './PlanetRenderer';
 
-/**
- * Shared store-free reset request ref so external HUD "⌖ Центр" button
- * smoothly flies OrbitControls back to the hero Solar Map framing inside useFrame.
- */
 export const solarMapCameraResetRef = { requested: false };
+export const solarMapOrbitSpeedRef = { multiplier: 1 };
 
 export function resetSolarMapCamera(): void {
   solarMapCameraResetRef.requested = true;
 }
 
-const DEFAULT_CAM_POS = new THREE.Vector3(0, 4.8, 11.4);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0, 0, 0);
+const DEFAULT_CAM_POS = new THREE.Vector3(0, 14.5, 29.0);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0, -0.35, 0);
 const ORIGIN_SUN_POS: [number, number, number] = [0, 0, 0];
 
-const EARTH_ORBIT_R = 3.8;
-const EARTH_START_ANGLE = Math.atan2(2.0, 3.2);
-const EARTH_ORBIT_SPEED = 0.042;
-const EARTH_RADIUS = 0.64;
-
-const MOON_ORBIT_R = 1.12;
+const SUN_RADIUS = 1.32;
+const EARTH_ORBIT_R = 4.55;
+const MOON_ORBIT_R = 0.96;
 const MOON_TILT_RAD = THREE.MathUtils.degToRad(6);
-const MOON_START_ANGLE = 0.24;
-const MOON_ORBIT_SPEED = 0.18;
-const MOON_RADIUS = 0.30;
-
-const MARS_ORBIT_R = 6.2;
-const MARS_START_ANGLE = Math.atan2(-3.5, -5.1);
-const MARS_ORBIT_SPEED = 0.024;
-const MARS_RADIUS = 0.56;
-
-const SUN_RADIUS = 1.25;
 const DRAG_CLICK_THRESHOLD_PX = 8;
 
-// Module-level scratch vectors to guarantee zero allocations inside useFrame
+const ASTEROID_COUNT = 140;
+
 const _labelWorld = new THREE.Vector3();
 const _labelProj = new THREE.Vector3();
+const _dummy = new THREE.Object3D();
 
-function projectLabelToDom(
-  id: string,
-  worldPos: THREE.Vector3,
-  offsetY: number,
-  camera: THREE.Camera,
-  width: number,
-  height: number,
-  visible: boolean
-): void {
-  const el = mapLabelDomRefs[id];
-  if (!el) return;
+interface LabelCandidate {
+  id: string;
+  x: number;
+  y: number;
+  visible: boolean;
+}
 
-  _labelProj.set(worldPos.x, worldPos.y + offsetY, worldPos.z).project(camera);
-  const inFront = visible && _labelProj.z >= -1 && _labelProj.z <= 1;
+const _candidates: LabelCandidate[] = [];
 
-  if (!inFront) {
-    el.style.opacity = '0';
-    el.style.pointerEvents = 'none';
-    return;
+function resolveAndApplyLabels(width: number, height: number): void {
+  // Simple single-pass declutter so 10 pills never pile on top of each other
+  const placed: { x: number; y: number }[] = [];
+  for (let i = 0; i < _candidates.length; i++) {
+    const c = _candidates[i];
+    const el = mapLabelDomRefs[c.id];
+    if (!el) continue;
+
+    if (!c.visible) {
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+      continue;
+    }
+
+    const px = Math.min(Math.max(c.x, 66), Math.max(66, width - 66));
+    let py = Math.min(Math.max(c.y, 92), Math.max(92, height - 156));
+
+    for (let k = 0; k < placed.length; k++) {
+      const p = placed[k];
+      if (Math.abs(px - p.x) < 104 && Math.abs(py - p.y) < 38) {
+        py = py >= p.y ? p.y + 40 : p.y - 40;
+        py = Math.min(Math.max(py, 92), Math.max(92, height - 156));
+      }
+    }
+    placed.push({ x: px, y: py });
+
+    el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    el.style.opacity = '1';
+    el.style.pointerEvents = 'auto';
   }
-
-  const rawX = (_labelProj.x * 0.5 + 0.5) * width;
-  const rawY = (-_labelProj.y * 0.5 + 0.5) * height;
-  const px = Math.min(Math.max(rawX, 82), Math.max(82, width - 82));
-  const py = Math.min(Math.max(rawY, 132), Math.max(132, height - 136));
-
-  el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%)`;
-  el.style.opacity = '1';
-  el.style.pointerEvents = 'auto';
 }
 
 function buildRingRibbonGeometry(radius: number, width: number, segments = 112): THREE.BufferGeometry {
@@ -104,25 +100,23 @@ function buildRingRibbonGeometry(radius: number, width: number, segments = 112):
   return geo;
 }
 
-interface OrbitRingProps {
-  radius: number;
-  width?: number;
-  active: boolean;
-  color?: string;
-  activeColor?: string;
-  opacity?: number;
-}
-
 function OrbitRing({
   radius,
   width = 0.032,
   active,
   color = '#4D6DA6',
   activeColor = '#5CE0FF',
-  opacity = 0.44,
-}: OrbitRingProps) {
+  opacity = 0.36,
+}: {
+  radius: number;
+  width?: number;
+  active: boolean;
+  color?: string;
+  activeColor?: string;
+  opacity?: number;
+}) {
   const ribbonGeo = useMemo(
-    () => buildRingRibbonGeometry(radius, active ? width * 1.45 : width),
+    () => buildRingRibbonGeometry(radius, active ? width * 1.5 : width),
     [radius, width, active]
   );
 
@@ -137,11 +131,68 @@ function OrbitRing({
       <meshBasicMaterial
         color={active ? activeColor : color}
         transparent
-        opacity={active ? 0.88 : opacity}
+        opacity={active ? 0.92 : opacity}
         side={THREE.DoubleSide}
         depthWrite={false}
       />
     </mesh>
+  );
+}
+
+/**
+ * Single draw-call InstancedMesh asteroid belt between Mars and Jupiter.
+ */
+function AsteroidBelt({ paused }: { paused: boolean }) {
+  const meshRef = useRef<THREE.InstancedMesh | null>(null);
+  const groupRef = useRef<THREE.Group | null>(null);
+
+  const geo = useMemo(() => new THREE.DodecahedronGeometry(0.068, 0), []);
+  const mat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#8E837B',
+        roughness: 0.92,
+        metalness: 0.08,
+      }),
+    []
+  );
+
+  useEffect(() => {
+    const inst = meshRef.current;
+    if (inst) {
+      let s = 918273;
+      const rng = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      for (let i = 0; i < ASTEROID_COUNT; i++) {
+        const angle = (i / ASTEROID_COUNT) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+        const r = 6.72 + rng() * 0.72;
+        const y = (rng() - 0.5) * 0.28;
+        _dummy.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+        _dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+        const sc = 0.55 + rng() * 1.15;
+        _dummy.scale.set(sc, sc * (0.7 + rng() * 0.4), sc);
+        _dummy.updateMatrix();
+        inst.setMatrixAt(i, _dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+    }
+    return () => {
+      geo.dispose();
+      mat.dispose();
+    };
+  }, [geo, mat]);
+
+  useFrame((_, delta) => {
+    if (paused || !groupRef.current) return;
+    groupRef.current.rotation.y += Math.min(delta, 0.05) * 0.018 * solarMapOrbitSpeedRef.multiplier;
+  });
+
+  return (
+    <group ref={groupRef} name="asteroid-belt">
+      <instancedMesh ref={meshRef} args={[geo, mat, ASTEROID_COUNT]} raycast={() => null} />
+    </group>
   );
 }
 
@@ -169,8 +220,8 @@ function PlanetHitTarget({
   const scaleGroupRef = useRef<THREE.Group | null>(null);
   const scaleRef = useRef(1);
 
-  const hitRadius = radius * 1.55;
-  const hitGeo = useMemo(() => new THREE.SphereGeometry(hitRadius, 16, 12), [hitRadius]);
+  const hitRadius = Math.max(0.55, radius * 1.6);
+  const hitGeo = useMemo(() => new THREE.SphereGeometry(hitRadius, 14, 10), [hitRadius]);
   const hitMat = useMemo(() => new THREE.MeshBasicMaterial({ visible: false }), []);
 
   useEffect(() => {
@@ -184,7 +235,7 @@ function PlanetHitTarget({
     if (paused) return;
     const dt = Math.min(delta, 0.05);
     const active = isHovered || mapLabelHoveredId.current === body.id;
-    const targetScale = active ? 1.07 : 1.0;
+    const targetScale = active ? 1.1 : 1.0;
     const alpha = 1 - Math.exp(-10 * dt);
     scaleRef.current += (targetScale - scaleRef.current) * alpha;
     if (scaleGroupRef.current) {
@@ -196,17 +247,13 @@ function PlanetHitTarget({
     e.stopPropagation();
     const dx = e.clientX - pointerDownRef.current.x;
     const dy = e.clientY - pointerDownRef.current.y;
-    if (Math.hypot(dx, dy) > DRAG_CLICK_THRESHOLD_PX) {
-      return;
-    }
+    if (Math.hypot(dx, dy) > DRAG_CLICK_THRESHOLD_PX) return;
     onSelect(body.id);
   };
 
   return (
     <group ref={scaleGroupRef}>
       <PlanetRenderer body={body} radius={radius} paused={paused} sunWorldPos={sunWorldPos} />
-
-      {/* Enlarged invisible hit-sphere (1.55× radius) for effortless 7-year-old taps */}
       <mesh
         geometry={hitGeo}
         material={hitMat}
@@ -227,15 +274,9 @@ function PlanetHitTarget({
 
 export interface SolarMapSceneProps {
   paused?: boolean;
-  /** When false, hides the 3D group cleanly without recreating planet meshes/textures. */
   visible?: boolean;
 }
 
-/**
- * True free 360° 3D Solar System map with OrbitControls, real central Sun lighting,
- * Earth with ISS & orbiting tilted Moon, Mars on its outer ring, smooth HUD reset,
- * and zero-portal 2D label projection into MapHud.
- */
 export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneProps) {
   const { camera, gl, size } = useThree();
   const openObject = useAppStore((s) => s.openObject);
@@ -245,35 +286,31 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const pointerDownRef = useRef({ x: 0, y: 0 });
 
-  const earthGroupRef = useRef<THREE.Group | null>(null);
+  const planetGroupRefs = useRef<Record<string, THREE.Group | null>>({});
   const moonGroupRef = useRef<THREE.Group | null>(null);
-  const marsGroupRef = useRef<THREE.Group | null>(null);
-  const extraGroupRefs = useRef<Record<string, THREE.Group | null>>({});
-
-  const earthAngleRef = useRef(EARTH_START_ANGLE);
-  const moonAngleRef = useRef(MOON_START_ANGLE);
-  const marsAngleRef = useRef(MARS_START_ANGLE);
+  const anglesRef = useRef<Record<string, number>>({});
 
   const sunBody = useMemo(() => CELESTIAL_BODIES.find((b) => b.id === 'sun'), []);
   const earthBody = useMemo(() => CELESTIAL_BODIES.find((b) => b.id === 'earth-iss'), []);
   const moonBody = useMemo(() => CELESTIAL_BODIES.find((b) => b.id === 'moon'), []);
-  const marsBody = useMemo(() => CELESTIAL_BODIES.find((b) => b.id === 'mars'), []);
 
-  // Any future Stage 2+ solar bodies added declaratively to CELESTIAL_BODIES
-  const extraBodies = useMemo(
-    () =>
-      CELESTIAL_BODIES.filter(
-        (b) =>
-          b.mapZone === 'solar_system' &&
-          b.id !== 'sun' &&
-          b.id !== 'earth-iss' &&
-          b.id !== 'moon' &&
-          b.id !== 'mars'
-      ),
+  const orbitingBodies = useMemo(
+    () => CELESTIAL_BODIES.filter((b) => b.mapZone === 'solar_system' && b.id !== 'sun' && b.id !== 'moon'),
     []
   );
 
-  // Reset camera & hover when returning to Solar Map
+  // Initialize deterministic starting angles once
+  useMemo(() => {
+    for (const body of orbitingBodies) {
+      if (anglesRef.current[body.id] === undefined) {
+        anglesRef.current[body.id] = THREE.MathUtils.degToRad(body.orbit.initialAngleDeg);
+      }
+    }
+    if (anglesRef.current.moon === undefined) {
+      anglesRef.current.moon = 0.25;
+    }
+  }, [orbitingBodies]);
+
   useEffect(() => {
     if (!visible) {
       setHoveredId(null);
@@ -292,7 +329,6 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
     };
   }, [camera, visible]);
 
-  // Track pointer start so dragging to orbit 360° never triggers accidental planet clicks
   useEffect(() => {
     if (!visible) return;
     const dom = gl.domElement;
@@ -306,36 +342,29 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
     };
   }, [gl, visible]);
 
-  // Peaceful orbital drift + smooth camera reset inside useFrame (zero setState, zero allocations)
   useFrame((_, delta) => {
     if (paused || !visible) return;
     const dt = Math.min(delta, 0.05);
+    const orbitMul = solarMapOrbitSpeedRef.multiplier;
 
-    earthAngleRef.current += dt * EARTH_ORBIT_SPEED;
-    moonAngleRef.current += dt * MOON_ORBIT_SPEED;
-    marsAngleRef.current += dt * MARS_ORBIT_SPEED;
-
-    if (earthGroupRef.current) {
-      earthGroupRef.current.position.set(
-        Math.cos(earthAngleRef.current) * EARTH_ORBIT_R,
-        0,
-        Math.sin(earthAngleRef.current) * EARTH_ORBIT_R
-      );
+    for (let i = 0; i < orbitingBodies.length; i++) {
+      const body = orbitingBodies[i];
+      const nextAngle = (anglesRef.current[body.id] ?? 0) + dt * body.orbit.angularSpeed * orbitMul;
+      anglesRef.current[body.id] = nextAngle;
+      const grp = planetGroupRefs.current[body.id];
+      if (grp) {
+        const r = body.orbit.mapRadius;
+        grp.position.set(Math.cos(nextAngle) * r, 0, Math.sin(nextAngle) * r);
+      }
     }
 
     if (moonGroupRef.current) {
+      const moonAngle = (anglesRef.current.moon ?? 0) + dt * 0.22 * orbitMul;
+      anglesRef.current.moon = moonAngle;
       moonGroupRef.current.position.set(
-        Math.cos(moonAngleRef.current) * MOON_ORBIT_R,
+        Math.cos(moonAngle) * MOON_ORBIT_R,
         0,
-        Math.sin(moonAngleRef.current) * MOON_ORBIT_R
-      );
-    }
-
-    if (marsGroupRef.current) {
-      marsGroupRef.current.position.set(
-        Math.cos(marsAngleRef.current) * MARS_ORBIT_R,
-        0,
-        Math.sin(marsAngleRef.current) * MARS_ORBIT_R
+        Math.sin(moonAngle) * MOON_ORBIT_R
       );
     }
 
@@ -346,8 +375,8 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
       controlsRef.current.update();
 
       if (
-        camera.position.distanceTo(DEFAULT_CAM_POS) < 0.025 &&
-        controlsRef.current.target.distanceTo(DEFAULT_CAM_TARGET) < 0.025
+        camera.position.distanceTo(DEFAULT_CAM_POS) < 0.03 &&
+        controlsRef.current.target.distanceTo(DEFAULT_CAM_TARGET) < 0.03
       ) {
         camera.position.copy(DEFAULT_CAM_POS);
         controlsRef.current.target.copy(DEFAULT_CAM_TARGET);
@@ -356,65 +385,52 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
       }
     }
 
-    // Update world matrices once so projected 2D labels never lag behind orbiting bodies
-    if (sunBody) {
-      _labelWorld.set(0, 0, 0);
-      projectLabelToDom(sunBody.id, _labelWorld, SUN_RADIUS + 0.68, camera, size.width, size.height, visible);
-    }
+    // Project all 10 2D pill labels without portals
+    _candidates.length = 0;
+    const pushLabel = (id: string, wx: number, wy: number, wz: number, offsetY: number) => {
+      _labelProj.set(wx, wy + offsetY, wz).project(camera);
+      const vis = visible && _labelProj.z >= -1 && _labelProj.z <= 1;
+      _candidates.push({
+        id,
+        x: (_labelProj.x * 0.5 + 0.5) * size.width,
+        y: (-_labelProj.y * 0.5 + 0.5) * size.height,
+        visible: vis,
+      });
+    };
 
-    if (earthGroupRef.current) {
-      earthGroupRef.current.updateMatrixWorld();
-      if (earthBody) {
-        earthGroupRef.current.getWorldPosition(_labelWorld);
-        projectLabelToDom(
-          earthBody.id,
-          _labelWorld,
-          -(EARTH_RADIUS + 0.48),
-          camera,
-          size.width,
-          size.height,
-          visible
-        );
-      }
-      if (moonBody && moonGroupRef.current) {
-        moonGroupRef.current.getWorldPosition(_labelWorld);
-        projectLabelToDom(moonBody.id, _labelWorld, 0.56, camera, size.width, size.height, visible);
-      }
-    }
+    if (sunBody) pushLabel(sunBody.id, 0, 0, 0, SUN_RADIUS + 0.85);
 
-    if (marsBody && marsGroupRef.current) {
-      marsGroupRef.current.updateMatrixWorld();
-      marsGroupRef.current.getWorldPosition(_labelWorld);
-      projectLabelToDom(
-        marsBody.id,
-        _labelWorld,
-        -(MARS_RADIUS + 0.48),
-        camera,
-        size.width,
-        size.height,
-        visible
+    for (let i = 0; i < orbitingBodies.length; i++) {
+      const body = orbitingBodies[i];
+      const grp = planetGroupRefs.current[body.id];
+      if (!grp) continue;
+      grp.updateMatrixWorld();
+      grp.getWorldPosition(_labelWorld);
+      pushLabel(
+        body.id,
+        _labelWorld.x,
+        _labelWorld.y,
+        _labelWorld.z,
+        -(body.visual.mapScale + 0.56)
       );
     }
 
-    for (let i = 0; i < extraBodies.length; i++) {
-      const body = extraBodies[i];
-      const grp = extraGroupRefs.current[body.id];
-      if (!grp) continue;
-      grp.getWorldPosition(_labelWorld);
-      const r = Math.min(0.8, body.visual.mapScale);
-      projectLabelToDom(body.id, _labelWorld, -(r + 0.48), camera, size.width, size.height, visible);
+    if (moonBody && moonGroupRef.current && earthBody) {
+      moonGroupRef.current.getWorldPosition(_labelWorld);
+      pushLabel(moonBody.id, _labelWorld.x, _labelWorld.y, _labelWorld.z, 0.52);
     }
+
+    resolveAndApplyLabels(size.width, size.height);
   });
 
   return (
     <group name="solar-map-scene" visible={visible}>
-      {/* Physically grounded central Sun light + gentle front cool fill so Earth continents pop */}
-      <pointLight position={[0, 0, 0]} intensity={visible ? 22 : 0} distance={28} decay={1.4} color="#FFF0CC" />
-      <directionalLight position={[4, 5, 10]} intensity={visible ? 0.78 : 0} color="#D8E8FF" />
-      <ambientLight intensity={visible ? 0.30 : 0} color="#8BA6E6" />
-      <hemisphereLight args={['#6889D4', '#161E42', visible ? 0.25 : 0]} />
+      {/* Wide warm central Sunlight reaching out to Uranus & Neptune */}
+      <pointLight position={[0, 0, 0]} intensity={visible ? 42 : 0} distance={70} decay={0.85} color="#FFF0CC" />
+      <directionalLight position={[6, 8, 12]} intensity={visible ? 0.92 : 0} color="#D8E8FF" />
+      <ambientLight intensity={visible ? 0.42 : 0} color="#90AAE8" />
+      <hemisphereLight args={['#7596DB', '#161E42', visible ? 0.30 : 0]} />
 
-      {/* Free 360° OrbitControls — active only while map is visible */}
       {visible && (
         <OrbitControls
           ref={controlsRef}
@@ -422,11 +438,11 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
           enableRotate
           minAzimuthAngle={-Infinity}
           maxAzimuthAngle={Infinity}
-          minPolarAngle={0.18}
-          maxPolarAngle={Math.PI - 0.18}
+          minPolarAngle={0.14}
+          maxPolarAngle={Math.PI - 0.14}
           enableZoom
-          minDistance={4.2}
-          maxDistance={22}
+          minDistance={4.5}
+          maxDistance={38}
           enablePan={false}
           enableDamping
           dampingFactor={0.07}
@@ -440,25 +456,23 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
         />
       )}
 
-      {/* Primary solar orbital rings */}
-      <OrbitRing
-        radius={EARTH_ORBIT_R}
-        width={0.032}
-        active={hoveredId === 'earth-iss'}
-        color="#4B72B0"
-        activeColor="#5CE0FF"
-        opacity={0.46}
-      />
-      <OrbitRing
-        radius={MARS_ORBIT_R}
-        width={0.034}
-        active={hoveredId === 'mars'}
-        color="#7A5A6C"
-        activeColor="#FFAA78"
-        opacity={0.40}
-      />
+      {/* Orbit rings for all 8 planets */}
+      {orbitingBodies.map((body) => (
+        <OrbitRing
+          key={`ring-${body.id}`}
+          radius={body.orbit.mapRadius}
+          width={body.id === 'earth-iss' ? 0.042 : 0.032}
+          active={hoveredId === body.id}
+          color={body.visual.primaryColorHex}
+          activeColor="#7CF2FF"
+          opacity={body.id === 'earth-iss' ? 0.5 : 0.3}
+        />
+      ))}
 
-      {/* Sun at the true center [0, 0, 0] */}
+      {/* Instanced asteroid belt between Mars and Jupiter */}
+      <AsteroidBelt paused={paused} />
+
+      {/* Sun at true center */}
       {sunBody && (
         <group position={ORIGIN_SUN_POS}>
           <PlanetHitTarget
@@ -473,100 +487,21 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
         </group>
       )}
 
-      {/* Earth + ISS + tilted orbiting Moon */}
-      {earthBody && (
-        <group
-          ref={earthGroupRef}
-          position={[
-            Math.cos(EARTH_START_ANGLE) * EARTH_ORBIT_R,
-            0,
-            Math.sin(EARTH_START_ANGLE) * EARTH_ORBIT_R,
-          ]}
-        >
-          <PlanetHitTarget
-            body={earthBody}
-            radius={EARTH_RADIUS}
-            isHovered={hoveredId === earthBody.id}
-            paused={paused}
-            onHover={setHoveredId}
-            onSelect={openObject}
-            pointerDownRef={pointerDownRef}
-            sunWorldPos={ORIGIN_SUN_POS}
-          />
-
-          {/* Moon's 6°-tilted orbital plane traveling live with Earth */}
-          <group rotation={[MOON_TILT_RAD, 0, MOON_TILT_RAD * 0.4]}>
-            <OrbitRing
-              radius={MOON_ORBIT_R}
-              width={0.020}
-              active={hoveredId === 'moon'}
-              color="#8CA4CC"
-              activeColor="#D4E4FF"
-              opacity={0.38}
-            />
-            {moonBody && (
-              <group
-                ref={moonGroupRef}
-                position={[
-                  Math.cos(MOON_START_ANGLE) * MOON_ORBIT_R,
-                  0,
-                  Math.sin(MOON_START_ANGLE) * MOON_ORBIT_R,
-                ]}
-              >
-                <PlanetHitTarget
-                  body={moonBody}
-                  radius={MOON_RADIUS}
-                  isHovered={hoveredId === moonBody.id}
-                  paused={paused}
-                  onHover={setHoveredId}
-                  onSelect={openObject}
-                  pointerDownRef={pointerDownRef}
-                  sunWorldPos={ORIGIN_SUN_POS}
-                />
-              </group>
-            )}
-          </group>
-        </group>
-      )}
-
-      {/* Mars orbiting on its outer ring */}
-      {marsBody && (
-        <group
-          ref={marsGroupRef}
-          position={[
-            Math.cos(MARS_START_ANGLE) * MARS_ORBIT_R,
-            0,
-            Math.sin(MARS_START_ANGLE) * MARS_ORBIT_R,
-          ]}
-        >
-          <PlanetHitTarget
-            body={marsBody}
-            radius={MARS_RADIUS}
-            isHovered={hoveredId === marsBody.id}
-            paused={paused}
-            onHover={setHoveredId}
-            onSelect={openObject}
-            pointerDownRef={pointerDownRef}
-            sunWorldPos={ORIGIN_SUN_POS}
-          />
-        </group>
-      )}
-
-      {/* Declarative fallback for future Stage 2+ planets */}
-      {extraBodies.map((body) => {
-        const rad = THREE.MathUtils.degToRad(body.orbit.initialAngleDeg);
-        const r = Math.max(7.6, body.orbit.mapRadius);
+      {/* All 8 orbiting planets (+ Moon on tilted plane around Earth) */}
+      {orbitingBodies.map((body) => {
+        const initRad = THREE.MathUtils.degToRad(body.orbit.initialAngleDeg);
+        const r = body.id === 'earth-iss' ? EARTH_ORBIT_R : body.orbit.mapRadius;
         return (
           <group
             key={body.id}
             ref={(el) => {
-              extraGroupRefs.current[body.id] = el;
+              planetGroupRefs.current[body.id] = el;
             }}
-            position={[Math.cos(rad) * r, 0, Math.sin(rad) * r]}
+            position={[Math.cos(initRad) * r, 0, Math.sin(initRad) * r]}
           >
             <PlanetHitTarget
               body={body}
-              radius={Math.min(0.8, body.visual.mapScale)}
+              radius={body.visual.mapScale}
               isHovered={hoveredId === body.id}
               paused={paused}
               onHover={setHoveredId}
@@ -574,6 +509,36 @@ export function SolarMapScene({ paused = false, visible = true }: SolarMapSceneP
               pointerDownRef={pointerDownRef}
               sunWorldPos={ORIGIN_SUN_POS}
             />
+
+            {body.id === 'earth-iss' && (
+              <group rotation={[MOON_TILT_RAD, 0, MOON_TILT_RAD * 0.4]}>
+                <OrbitRing
+                  radius={MOON_ORBIT_R}
+                  width={0.022}
+                  active={hoveredId === 'moon'}
+                  color="#9EB5DA"
+                  activeColor="#E0EEFF"
+                  opacity={0.4}
+                />
+                {moonBody && (
+                  <group
+                    ref={moonGroupRef}
+                    position={[Math.cos(0.25) * MOON_ORBIT_R, 0, Math.sin(0.25) * MOON_ORBIT_R]}
+                  >
+                    <PlanetHitTarget
+                      body={moonBody}
+                      radius={moonBody.visual.mapScale}
+                      isHovered={hoveredId === moonBody.id}
+                      paused={paused}
+                      onHover={setHoveredId}
+                      onSelect={openObject}
+                      pointerDownRef={pointerDownRef}
+                      sunWorldPos={ORIGIN_SUN_POS}
+                    />
+                  </group>
+                )}
+              </group>
+            )}
           </group>
         );
       })}

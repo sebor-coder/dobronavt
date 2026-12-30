@@ -15,9 +15,11 @@ export interface OrbiWidgetProps {
   reducedMotion?: boolean;
   /** Optional extra positioning classes (defaults to bottom-left safe floating HUD). */
   className?: string;
+  /** When true, speech bubble opens ABOVE Orbi instead of beside it (protects bottom Solar Rail). */
+  bubbleAbove?: boolean;
 }
 
-const BUBBLE_AUTO_HIDE_MS = 7000;
+const BUBBLE_AUTO_HIDE_MS = 2200;
 const ORBI_TAPPED_STORAGE_KEY = 'dobronavt:orbi_tapped';
 
 const WAVE_BARS = [
@@ -106,6 +108,7 @@ export function OrbiWidget({
   onTapHint,
   reducedMotion = false,
   className = '',
+  bubbleAbove = false,
 }: OrbiWidgetProps) {
   const orbiBubble = useAppStore((s) => s.orbiBubble);
   const clearOrbiBubble = useAppStore((s) => s.clearOrbiBubble);
@@ -263,7 +266,9 @@ export function OrbiWidget({
 
   return (
     <div
-      className={`pointer-events-none fixed z-30 flex items-end gap-3 ${className}`}
+      className={`pointer-events-none fixed z-30 flex ${
+        bubbleAbove ? 'flex-col-reverse items-start gap-2.5' : 'items-end gap-3'
+      } ${className}`}
       style={{
         bottom: 'max(28px, calc(env(safe-area-inset-bottom) + 12px))',
         left: 'max(24px, env(safe-area-inset-left))',
