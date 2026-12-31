@@ -129,7 +129,7 @@ export function SolarRechargeModal() {
           >
             <Sun size={20} className="shrink-0" />
             <span>
-              Осталось пару минут до солнечной подзарядки — спокойно закончим опыт!
+              Осталась пара минут до солнечной подзарядки — спокойно закончим опыт!
             </span>
             <span className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full bg-[#131926]/14">
               <X size={16} />

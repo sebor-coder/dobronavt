@@ -1,9 +1,13 @@
 import type { CelestialBodySpec } from '@/types';
+import { BLACK_HOLE_SPEC } from './black-hole';
 import { EARTH_ISS_SPEC } from './earth-iss';
+import { EXOPLANET_SPEC } from './exoplanet';
+import { GALAXY_SPEC } from './galaxy';
 import { JUPITER_SPEC } from './jupiter';
 import { MARS_SPEC } from './mars';
 import { MERCURY_SPEC } from './mercury';
 import { MOON_SPEC } from './moon';
+import { NEBULA_SPEC } from './nebula';
 import { NEPTUNE_SPEC } from './neptune';
 import { SATURN_SPEC } from './saturn';
 import { SUN_SPEC } from './sun';
@@ -21,6 +25,10 @@ export const CELESTIAL_BODIES: CelestialBodySpec[] = [
   SATURN_SPEC,
   URANUS_SPEC,
   NEPTUNE_SPEC,
+  BLACK_HOLE_SPEC,
+  NEBULA_SPEC,
+  EXOPLANET_SPEC,
+  GALAXY_SPEC,
 ];
 
 export const CELESTIAL_BY_ID: Record<string, CelestialBodySpec> = Object.fromEntries(
@@ -40,6 +48,18 @@ export const SOLAR_SYSTEM_BODY_IDS = [
   'saturn',
   'uranus',
   'neptune',
+] as const;
+
+export const DEEP_SPACE_BODY_IDS = [
+  'black-hole',
+  'nebula',
+  'exoplanet',
+  'galaxy',
+] as const;
+
+export const ALL_BODY_IDS = [
+  ...SOLAR_SYSTEM_BODY_IDS,
+  ...DEEP_SPACE_BODY_IDS,
 ] as const;
 
 export const HYPERJUMP_REQUIRED_CORES = 4;

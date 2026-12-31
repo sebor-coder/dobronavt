@@ -90,10 +90,10 @@ export default function SaturnLabHud({
             state.mode === 'rings'
               ? state.shepherdOn
                 ? 'Щель в кольцах открыта!'
-                : 'Включи луну-пастуха'
+                : 'Запусти луну-пастуха'
               : state.triedFloat
                 ? 'Сатурн всплыл — он легче воды!'
-                : 'Кто всплывёт?'
+                : 'Утонет или всплывёт?'
           }
         />
       </div>

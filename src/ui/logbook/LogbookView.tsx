@@ -1,8 +1,9 @@
 import { Award, BookOpen, Scale, Trophy } from 'lucide-react';
 import { audioEngine } from '@/audio/AudioEngine';
-import { STAGE_1_BODY_IDS } from '@/data/celestial';
+import { ALL_BODY_IDS } from '@/data/celestial';
 import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
 import type { LogbookTab } from '@/types';
+import { pluralizeRu } from '@/utils/textTemplate';
 import { TopBar } from '@/ui/hud/TopBar';
 import { CardsTab } from './CardsTab';
 import { CompareTab } from './CompareTab';
@@ -30,7 +31,7 @@ export function LogbookView() {
       <TopBar
         mode="subview"
         title="Бортовой журнал"
-        subtitle={`${rankTitle} ${captainName} • ${coreCount}/${STAGE_1_BODY_IDS.length} штампов`}
+        subtitle={`${rankTitle} ${captainName} • ${coreCount}/${ALL_BODY_IDS.length} ${pluralizeRu(coreCount, 'штамп', 'штампа', 'штампов')}`}
         backLabel="В космос"
       />
 

@@ -48,7 +48,7 @@ export const JUPITER_SPEC: CelestialBodySpec = {
       innerRatio: 0.28,
       colorHex: '#6E9BE0',
       emissiveHex: '#1D3C7A',
-      summary: 'От огромного давления газ внутри стал как жидкий океан!',
+      summary: 'От огромного давления газ внутри превратился в жидкий океан!',
       metricLabel: 'Гигант',
       highlightEffect: 'ice',
     },

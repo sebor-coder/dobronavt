@@ -3,7 +3,7 @@ import type { CelestialBodySpec } from '@/types';
 export const NEPTUNE_SPEC: CelestialBodySpec = {
   id: 'neptune',
   name: 'Нептун',
-  subtitle: 'Ветра и алмазы',
+  subtitle: 'Ветры и алмазы',
   stage: 2,
   mapZone: 'solar_system',
   primaryBranch: 'planets',
@@ -33,11 +33,11 @@ export const NEPTUNE_SPEC: CelestialBodySpec = {
   cutawayLayers: [
     {
       id: 'neptune_clouds',
-      name: 'Синие ветра',
+      name: 'Сильные ветры',
       outerRatio: 1.0,
       innerRatio: 0.80,
       colorHex: '#3A72E8',
-      summary: 'Самые быстрые ветра — быстрее самолёта!',
+      summary: 'Самые быстрые ветры — быстрее самолёта!',
       metricLabel: '≈ 2 100 км/ч',
       highlightEffect: 'ice',
     },
@@ -48,7 +48,7 @@ export const NEPTUNE_SPEC: CelestialBodySpec = {
       innerRatio: 0.32,
       colorHex: '#254C9E',
       emissiveHex: '#10265C',
-      summary: 'Огромное сжатие в глубине может превращать углерод в алмазы.',
+      summary: 'Огромное давление в глубине превращает углерод в алмазы.',
       metricLabel: 'Алмазный дождь',
       highlightEffect: 'ice',
     },
@@ -66,12 +66,12 @@ export const NEPTUNE_SPEC: CelestialBodySpec = {
   ],
   orbiHook: 'На Нептуне ветер быстрее самолёта и идёт дождь из алмазов!',
   discoveryConclusion:
-    'Нептун — самая дальняя большая планета. Там дуют сверхзвуковые ветра, а глубоко внутри учёные считают возможным настоящий дождь из алмазов!',
+    'Нептун — самая дальняя большая планета. Там дуют сверхзвуковые ветры, а глубоко внутри учёные считают возможным настоящий дождь из алмазов!',
   factCards: [
     {
       id: 'neptune_f1',
       title: 'Ветер быстрее самолёта',
-      text: 'На Нептуне дуют самые сильные ветра в Солнечной системе — до 2 100 км/ч! Это быстрее, чем летит пассажирский самолёт.',
+      text: 'На Нептуне дуют самые сильные ветры в Солнечной системе — до 2 100 км/ч! Это быстрее, чем летит пассажирский самолёт.',
       iconKey: 'wind',
     },
     {

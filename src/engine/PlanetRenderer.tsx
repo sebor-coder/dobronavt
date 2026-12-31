@@ -67,6 +67,71 @@ export interface PlanetRendererProps {
 const ISS_BEACON_CYAN = new THREE.Color('#4FD8F7');
 const ISS_BEACON_GOLD = new THREE.Color('#FFB534');
 
+function createAccretionDiskTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(256, 256, 108, 256, 256, 254);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(0.14, 'rgba(255, 240, 180, 0.96)');
+    grad.addColorStop(0.32, 'rgba(255, 168, 52, 0.85)');
+    grad.addColorStop(0.62, 'rgba(210, 82, 24, 0.35)');
+    grad.addColorStop(1, 'rgba(120, 20, 10, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSoftRingBandTexture(tintHex: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const col = new THREE.Color(tintHex);
+    const r = Math.round(col.r * 255);
+    const g = Math.round(col.g * 255);
+    const b = Math.round(col.b * 255);
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+    grad.addColorStop(0.18, `rgba(${r},${g},${b},0.65)`);
+    grad.addColorStop(0.45, `rgba(${r},${g},${b},0.22)`);
+    grad.addColorStop(0.72, `rgba(${r},${g},${b},0.58)`);
+    grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 32);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createGlowDotSprite(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.32, 'rgba(255,255,255,0.68)');
+    grad.addColorStop(0.7, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function buildRadialRingGeometry(
   innerR: number,
   outerR: number,
@@ -245,6 +310,8 @@ export function PlanetRenderer({
   const isStar = visual.preset === 'star';
   const isEarth = visual.preset === 'terrestrial';
   const isBlackHole = visual.preset === 'black_hole';
+  const isNebula = visual.preset === 'nebula';
+  const isGalaxy = visual.preset === 'galaxy';
   const isMars = body.id === 'mars';
   const isMoon = body.id === 'moon';
   const isMercury = body.id === 'mercury';
@@ -264,8 +331,152 @@ export function PlanetRenderer({
 
   const earthNormalScale = useMemo(() => new THREE.Vector2(1.4, 1.4), []);
 
+  const nebulaPoints = useMemo(() => {
+    if (!isNebula) return null;
+    const count = 220;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const palette = [
+      new THREE.Color('#38D9F5'),
+      new THREE.Color('#E85EA8'),
+      new THREE.Color('#FFD07A'),
+      new THREE.Color('#A78BFA'),
+    ];
+    let s = 33117;
+    const rng = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < count; i++) {
+      const rr = r * (0.45 + rng() * 0.95);
+      const th = rng() * Math.PI * 2;
+      const ph = Math.acos(2 * rng() - 1);
+      positions[i * 3] = rr * Math.sin(ph) * Math.cos(th);
+      positions[i * 3 + 1] = rr * Math.cos(ph) * 0.78;
+      positions[i * 3 + 2] = rr * Math.sin(ph) * Math.sin(th);
+      const c = palette[i % palette.length];
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const glowSprite = createGlowDotSprite();
+    const mat = new THREE.PointsMaterial({
+      size: r * 0.24,
+      map: glowSprite,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    return { geo, mat, glowSprite };
+  }, [isNebula, r]);
+
+  const galaxyPoints = useMemo(() => {
+    if (!isGalaxy) return null;
+    const count = 700;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const cCore = new THREE.Color('#FFF1B8');
+    const cArm = new THREE.Color('#64B5FF');
+    const cEdge = new THREE.Color('#B48CFF');
+    const tmp = new THREE.Color();
+    let s = 77123;
+    const rng = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < count; i++) {
+      const frac = Math.pow(rng(), 0.75);
+      const arm = i % 3;
+      const dist = frac * r * 1.48;
+      const spin = frac * 4.4 + (arm * Math.PI * 2) / 3 + (rng() - 0.5) * 0.55;
+      positions[i * 3] = Math.cos(spin) * dist;
+      positions[i * 3 + 1] = (rng() - 0.5) * r * 0.14 * (1 - frac * 0.65);
+      positions[i * 3 + 2] = Math.sin(spin) * dist;
+      if (frac < 0.25) tmp.copy(cCore);
+      else if (frac < 0.75) tmp.copy(cCore).lerp(cArm, (frac - 0.25) / 0.5);
+      else tmp.copy(cArm).lerp(cEdge, (frac - 0.75) / 0.25);
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const glowSprite = createGlowDotSprite();
+    const mat = new THREE.PointsMaterial({
+      size: r * 0.14,
+      map: glowSprite,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    return { geo, mat, glowSprite };
+  }, [isGalaxy, r]);
+
+  const blackHoleAssets = useMemo(() => {
+    if (!isBlackHole) return null;
+    const diskTex = createAccretionDiskTexture();
+    const diskGeo = new THREE.PlaneGeometry(r * 4.8, r * 4.8);
+    const diskMat = new THREE.MeshBasicMaterial({
+      map: diskTex,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const photonGeo = new THREE.TorusGeometry(r * 1.09, r * 0.045, 16, 72);
+    const photonMat = new THREE.MeshBasicMaterial({
+      color: '#FFD985',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const haloGeo = new THREE.TorusGeometry(r * 1.2, r * 0.085, 12, 72);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: '#FF7D24',
+      transparent: true,
+      opacity: 0.3,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    return { diskTex, diskGeo, diskMat, photonGeo, photonMat, haloGeo, haloMat };
+  }, [isBlackHole, r]);
+
+  const softRingBand = useMemo(() => {
+    if (!visual.rings || isSaturn) return null;
+    const tex = createSoftRingBandTexture(visual.rings.tintHex);
+    return { tex };
+  }, [visual.rings, isSaturn]);
+
+  useEffect(() => {
+    return () => {
+      nebulaPoints?.geo.dispose();
+      nebulaPoints?.mat.dispose();
+      nebulaPoints?.glowSprite.dispose();
+      galaxyPoints?.geo.dispose();
+      galaxyPoints?.mat.dispose();
+      galaxyPoints?.glowSprite.dispose();
+      blackHoleAssets?.diskTex.dispose();
+      blackHoleAssets?.diskGeo.dispose();
+      blackHoleAssets?.diskMat.dispose();
+      blackHoleAssets?.photonGeo.dispose();
+      blackHoleAssets?.photonMat.dispose();
+      blackHoleAssets?.haloGeo.dispose();
+      blackHoleAssets?.haloMat.dispose();
+      softRingBand?.tex.dispose();
+    };
+  }, [nebulaPoints, galaxyPoints, blackHoleAssets, softRingBand]);
+
   const geos = useMemo(() => {
-    const sphere = new THREE.SphereGeometry(r, 44, 30);
+    const sphere = new THREE.SphereGeometry(isGalaxy ? r * 0.28 : r, 44, 30);
     const night = isEarth ? new THREE.SphereGeometry(r * 1.006, 36, 26) : null;
     const clouds = isEarth || isVenus ? new THREE.SphereGeometry(r * (isVenus ? 1.028 : 1.019), 36, 26) : null;
     const ring = visual.rings
@@ -275,7 +486,7 @@ export function PlanetRenderer({
         : null;
     const pulseRing = new THREE.RingGeometry(r * 1.05, r * 1.095, 64);
     return { sphere, night, clouds, ring, pulseRing };
-  }, [r, isEarth, isVenus, visual.rings, isBlackHole]);
+  }, [r, isEarth, isVenus, isGalaxy, visual.rings, isBlackHole]);
 
   const solarMat = useMemo(() => {
     if (!isStar) return null;
@@ -414,7 +625,16 @@ export function PlanetRenderer({
           {isStar && solarMat ? (
             <primitive object={solarMat} attach="material" />
           ) : isBlackHole ? (
-            <meshBasicMaterial color="#0A0E22" />
+            <meshBasicMaterial color="#04050C" />
+          ) : isGalaxy ? (
+            <meshBasicMaterial color="#FFF0B8" />
+          ) : isNebula ? (
+            <meshBasicMaterial
+              map={textures.map}
+              transparent
+              opacity={0.0}
+              depthWrite={false}
+            />
           ) : isEarth ? (
             <meshPhongMaterial
               key={textures.isReal ? 'earth-real' : 'earth-proc'}
@@ -487,8 +707,32 @@ export function PlanetRenderer({
           </mesh>
         )}
 
-        {/* Rings (Saturn radial-UV real texture / Uranus thin icy rings / Black hole accretion) */}
-        {geos.ring && (visual.rings || isBlackHole) && (
+        {/* Black hole soft radial glowing accretion disk + Interstellar photon lensing rings */}
+        {isBlackHole && blackHoleAssets && (
+          <>
+            <mesh
+              geometry={blackHoleAssets.diskGeo}
+              material={blackHoleAssets.diskMat}
+              rotation={[-Math.PI * 0.44, 0, 0]}
+              raycast={() => null}
+            />
+            <mesh
+              geometry={blackHoleAssets.photonGeo}
+              material={blackHoleAssets.photonMat}
+              rotation={[0.08, 0, 0]}
+              raycast={() => null}
+            />
+            <mesh
+              geometry={blackHoleAssets.haloGeo}
+              material={blackHoleAssets.haloMat}
+              rotation={[0.08, 0, 0]}
+              raycast={() => null}
+            />
+          </>
+        )}
+
+        {/* Rings (Saturn radial-UV real texture / Uranus & Exoplanet soft radial gradient band) */}
+        {geos.ring && visual.rings && !isBlackHole && (
           <mesh
             geometry={geos.ring}
             rotation={[-Math.PI * 0.5 + THREE.MathUtils.degToRad(visual.rings?.tiltDeg ?? 0), 0, 0]}
@@ -510,17 +754,24 @@ export function PlanetRenderer({
                 metalness={0.05}
               />
             ) : (
-              <meshStandardMaterial
-                color={visual.rings?.tintHex ?? '#FF9E30'}
-                emissive={isBlackHole ? '#FF7024' : '#3A3122'}
-                emissiveIntensity={isBlackHole ? 0.95 : 0.22}
+              <meshBasicMaterial
+                map={softRingBand?.tex ?? undefined}
+                color={visual.rings?.tintHex ?? '#9FE8F5'}
                 transparent
-                opacity={visual.rings?.opacity ?? 0.85}
+                opacity={visual.rings?.opacity ?? 0.72}
                 side={THREE.DoubleSide}
                 depthWrite={false}
               />
             )}
           </mesh>
+        )}
+
+        {/* Sparkling star clouds for Nebula & rotating spiral arms for Galaxy */}
+        {isNebula && nebulaPoints && (
+          <points geometry={nebulaPoints.geo} material={nebulaPoints.mat} raycast={() => null} />
+        )}
+        {isGalaxy && galaxyPoints && (
+          <points geometry={galaxyPoints.geo} material={galaxyPoints.mat} rotation={[0.18, 0, 0]} raycast={() => null} />
         )}
 
         {/* Soft BackSide atmosphere/corona halos */}

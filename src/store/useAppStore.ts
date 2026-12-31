@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { CELESTIAL_BY_ID, HYPERJUMP_REQUIRED_CORES, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
+import { CELESTIAL_BY_ID, HYPERJUMP_REQUIRED_CORES, ALL_BODY_IDS } from '@/data/celestial';
 import { formatCaptainText } from '@/utils/textTemplate';
 import type {
   ActiveView,
@@ -21,7 +21,7 @@ import { applyRadarEvent, createInitialRadarState } from './radarEngine';
 import { safeLocalStorage } from './safeStorage';
 
 export const CURRENT_STORE_VERSION = 1;
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -200,7 +200,7 @@ export interface AppStoreState extends PersistedAppData {
 
 function countCoreStamps(logbook: Record<string, LogbookEntry>): number {
   let count = 0;
-  for (const bodyId of SOLAR_SYSTEM_BODY_IDS) {
+  for (const bodyId of ALL_BODY_IDS) {
     const coreId = `${bodyId}_core`;
     if (logbook[bodyId]?.earnedStampIds.includes(coreId)) {
       count += 1;
@@ -256,7 +256,7 @@ export const useAppStore = create<AppStoreState>()(
           orbiBubble: {
             id: makeId('orb'),
             text: formatCaptainText(
-              'Погнали, {captainName}! Вся Солнечная система открыта — жми на любую планету!',
+              'Вперёд, Капитан {captainName}! Вся Солнечная система и дальний космос открыты — выбирай любой мир!',
               clean,
               s.profile.droidName
             ),
@@ -599,7 +599,7 @@ export const useAppStore = create<AppStoreState>()(
         const prevCore = countCoreStamps(s.logbook);
         const totalCore = countCoreStamps(nextLogbook);
         const rankTitle =
-          totalCore >= SOLAR_SYSTEM_BODY_IDS.length
+          totalCore >= ALL_BODY_IDS.length
             ? 'Мастер Космоса'
             : totalCore >= HYPERJUMP_REQUIRED_CORES
               ? 'Старший Капитан'

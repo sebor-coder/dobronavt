@@ -1,7 +1,11 @@
 import type { MiniLabModule } from '@/types/lab';
+import { BLACK_HOLE_LAB_INITIAL_STATE } from './black-hole/types';
+import { EXOPLANET_LAB_INITIAL_STATE } from './exoplanet/types';
+import { GALAXY_LAB_INITIAL_STATE } from './galaxy/types';
 import { JUPITER_LAB_INITIAL_STATE } from './jupiter/types';
 import { MARS_LAB_INITIAL_STATE } from './mars/types';
 import { MERCURY_LAB_INITIAL_STATE } from './mercury/types';
+import { NEBULA_LAB_INITIAL_STATE } from './nebula/types';
 import { NEPTUNE_LAB_INITIAL_STATE } from './neptune/types';
 import { SATURN_LAB_INITIAL_STATE } from './saturn/types';
 import { SUN_LAB_INITIAL_STATE } from './sun/types';
@@ -55,7 +59,7 @@ export const MINI_LABS: Record<string, MiniLabModule> = {
     id: 'mercury',
     bodyId: 'mercury',
     branch: 'planets',
-    title: 'Жар и лёд',
+    title: 'День и ночь',
     has3DCutaway: true,
     loadScene: () => import('./mercury/MercuryLabScene'),
     loadHud: () => import('./mercury/MercuryLabHud'),
@@ -66,7 +70,7 @@ export const MINI_LABS: Record<string, MiniLabModule> = {
     id: 'venus',
     bodyId: 'venus',
     branch: 'planets',
-    title: 'Облачное одеяло',
+    title: 'Облака Венеры',
     has3DCutaway: true,
     loadScene: () => import('./venus/VenusLabScene'),
     loadHud: () => import('./venus/VenusLabHud'),
@@ -77,7 +81,7 @@ export const MINI_LABS: Record<string, MiniLabModule> = {
     id: 'jupiter',
     bodyId: 'jupiter',
     branch: 'planets',
-    title: 'Гигант и щит',
+    title: 'Шторм и щит',
     has3DCutaway: true,
     loadScene: () => import('./jupiter/JupiterLabScene'),
     loadHud: () => import('./jupiter/JupiterLabHud'),
@@ -99,7 +103,7 @@ export const MINI_LABS: Record<string, MiniLabModule> = {
     id: 'uranus',
     bodyId: 'uranus',
     branch: 'planets',
-    title: 'Планета на боку',
+    title: 'Ось Урана',
     has3DCutaway: true,
     loadScene: () => import('./uranus/UranusLabScene'),
     loadHud: () => import('./uranus/UranusLabHud'),
@@ -110,11 +114,55 @@ export const MINI_LABS: Record<string, MiniLabModule> = {
     id: 'neptune',
     bodyId: 'neptune',
     branch: 'planets',
-    title: 'Ветра и алмазы',
+    title: 'Ветры и алмазы',
     has3DCutaway: true,
     loadScene: () => import('./neptune/NeptuneLabScene'),
     loadHud: () => import('./neptune/NeptuneLabHud'),
     initialState: { ...NEPTUNE_LAB_INITIAL_STATE },
+    recordKeys: [],
+  },
+  'black-hole': {
+    id: 'black-hole',
+    bodyId: 'black-hole',
+    branch: 'deep_space',
+    title: 'Лучи света',
+    has3DCutaway: true,
+    loadScene: () => import('./black-hole/BlackHoleLabScene'),
+    loadHud: () => import('./black-hole/BlackHoleLabHud'),
+    initialState: { ...BLACK_HOLE_LAB_INITIAL_STATE },
+    recordKeys: [],
+  },
+  nebula: {
+    id: 'nebula',
+    bodyId: 'nebula',
+    branch: 'deep_space',
+    title: 'Рождение звезды',
+    has3DCutaway: true,
+    loadScene: () => import('./nebula/NebulaLabScene'),
+    loadHud: () => import('./nebula/NebulaLabHud'),
+    initialState: { ...NEBULA_LAB_INITIAL_STATE },
+    recordKeys: [],
+  },
+  exoplanet: {
+    id: 'exoplanet',
+    bodyId: 'exoplanet',
+    branch: 'planets',
+    title: 'Создать планету',
+    has3DCutaway: true,
+    loadScene: () => import('./exoplanet/ExoplanetLabScene'),
+    loadHud: () => import('./exoplanet/ExoplanetLabHud'),
+    initialState: { ...EXOPLANET_LAB_INITIAL_STATE },
+    recordKeys: [],
+  },
+  galaxy: {
+    id: 'galaxy',
+    bodyId: 'galaxy',
+    branch: 'deep_space',
+    title: 'Город из звёзд',
+    has3DCutaway: true,
+    loadScene: () => import('./galaxy/GalaxyLabScene'),
+    loadHud: () => import('./galaxy/GalaxyLabHud'),
+    initialState: { ...GALAXY_LAB_INITIAL_STATE },
     recordKeys: [],
   },
 };

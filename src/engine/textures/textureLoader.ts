@@ -6,7 +6,7 @@ import {
   generateProceduralTexture,
 } from './procedural';
 
-const MAX_PROCEDURAL_CACHE_SIZE = 14;
+const MAX_PROCEDURAL_CACHE_SIZE = 18;
 
 const proceduralCache = new Map<ExtendedProceduralTextureId, THREE.CanvasTexture>();
 const realTextureCache = new Map<string, THREE.Texture>();

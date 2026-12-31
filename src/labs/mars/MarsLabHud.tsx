@@ -274,7 +274,7 @@ export function MarsLabHud({
         {/* Row 3: Compact icon MissionBanner */}
         <MissionBanner
           done={hasCoreStamp}
-          text={hasCoreStamp ? 'Вода найдена!' : 'Найди воду в русле'}
+          text={hasCoreStamp ? 'Следы воды найдены!' : 'Найди следы воды в русле'}
         />
 
         {/* Open-center left & right floating instrument clusters */}

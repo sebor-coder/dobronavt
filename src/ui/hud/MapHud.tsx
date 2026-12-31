@@ -58,7 +58,7 @@ export function MapHud() {
   function handleOrbiHint() {
     audioEngine.unlock();
     sayOrbi(
-      'Крути космос и жми на любую планету — даже снизу на полоске!',
+      'Крути космос и нажимай на любую планету — можно прямо на полоске внизу!',
       'curious',
       'map_idle_hint'
     );

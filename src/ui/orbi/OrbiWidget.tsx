@@ -179,7 +179,7 @@ export function OrbiWidget({
     const nextMood: OrbiMood = orbiBubble?.mood === 'curious' ? 'happy' : 'curious';
     audioEngine.playOrbiMood(nextMood);
     if (!orbiBubble) {
-      sayOrbi('Попробуй нажать на Землю или Солнце — там ждут классные опыты!', nextMood, 'map_idle_hint');
+      sayOrbi('Крути космос и нажимай на любую планету — можно прямо на полоске внизу!', nextMood, 'map_idle_hint');
     }
   };
 
@@ -334,8 +334,8 @@ export function OrbiWidget({
         </div>
       </div>
 
-      {/* Beside Orbi: Speech Bubble (stacked above Dad HQ button when both visible) */}
-      <div className="flex max-w-[min(360px,40vw)] flex-col items-start gap-2 pb-1">
+      {/* Beside/Above Orbi: Speech Bubble (stacked above Dad HQ button when both visible) */}
+      <div className="flex w-[min(410px,calc(100vw-48px))] max-w-[410px] flex-col items-start gap-2 pb-1">
         <AnimatePresence mode="wait">
           {orbiBubble && !isFactOverlayOpen && (
             <motion.div
@@ -344,7 +344,7 @@ export function OrbiWidget({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
               transition={{ duration: 0.24, ease: 'easeOut' }}
-              className={`pointer-events-auto cockpit-elevated relative rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-left text-[15px] leading-snug text-[#F4F7FC] ${
+              className={`pointer-events-auto cockpit-elevated relative w-fit max-w-full rounded-2xl rounded-bl-sm px-3.5 py-2.5 text-left text-[15px] leading-snug text-[#F4F7FC] ${
                 orbiBubble.mood === 'dad-transmission'
                   ? 'border-[#FFD166]/60'
                   : showSpeakingGlow
@@ -352,7 +352,7 @@ export function OrbiWidget({
                     : 'border-[#B8D6FF]/32'
               }`}
             >
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-2.5">
                 {canReplayBubble && (
                   <button
                     type="button"
@@ -376,10 +376,10 @@ export function OrbiWidget({
                 <button
                   type="button"
                   onClick={handleBubbleBodyTap}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center self-center text-left transition-opacity hover:opacity-95"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center self-center pr-1 text-left transition-opacity hover:opacity-95"
                   title={isSpeaking ? 'Орби говорит' : 'Нажми, чтобы послушать ещё раз'}
                 >
-                  <span className="text-[15px] leading-[1.35] font-medium tracking-[0.01em]">{orbiBubble.text}</span>
+                  <span className="break-words text-[15px] leading-[1.35] font-medium tracking-[0.01em]">{orbiBubble.text}</span>
                 </button>
 
                 <div className="flex shrink-0 items-center gap-1">

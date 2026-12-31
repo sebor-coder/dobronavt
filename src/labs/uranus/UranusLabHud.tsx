@@ -51,7 +51,7 @@ export default function UranusLabHud({
         </div>
         <MissionBanner
           done={missionDone}
-          text={missionDone ? 'На боку!' : 'Наклони до 98°'}
+          text={missionDone ? 'Уран катится на боку!' : 'Наклони ось до 98°'}
         />
       </div>
 

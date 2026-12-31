@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 """
-Dynamic Behavioral, Audio & Visual E2E QA Gate for Dobronavt iPad PWA v0.5.0.
-- Verifies ALL 10 Solar System worlds on Solar Map + Solar Rail + orbit speed toggle.
-- Verifies interactive Inspect toy buttons (Чудо, Быстро, Разрезать).
-- Verifies 4 upgraded core labs (Earth/ISS live green preview arc + no softlock,
-  Sun zone drag + scale, Moon Earth/Moon drop + crater, Mars water radar + storm wake).
-- Verifies ALL 6 new interactive 3D planet labs (Mercury, Venus, Jupiter, Saturn, Uranus, Neptune).
-- Verifies Logbook (all 10 worlds, Cards Fact 2 opens 2 / 4, CompareTab) + Dad Center v0.5.0.
-- Checks 1180x820 AND 1024x768 layout sanity.
+Dynamic Behavioral, Audio & Visual E2E QA Gate for Dobronavt iPad PWA v0.6.0.
+- Verifies ALL 10 Solar System worlds + ALL 4 Deep Space worlds (14 total!).
+- Verifies 3D Deep Space map (Чёрная дыра, Туманность, Экзопланета, Галактика) + all 4 labs.
+- Verifies clean polished Russian labels, cutaway layers, and Dad Center v0.6.0.
 - Fails immediately on ANY console error, page error, HTTP >= 400, blocking reward modal, or broken check.
 """
 
@@ -227,7 +223,7 @@ def main() -> None:
             click_if_visible(page, "Ядро Солнца", timeout=3000)
             page.wait_for_timeout(700)
             page.screenshot(path=str(OUT_DIR / "07b-sun-cutaway-core.png"))
-            click_btn(page, "Где жить Земле?", timeout=4000)
+            click_btn(page, "Зона жизни", timeout=4000)
             page.wait_for_timeout(1200)
             page.screenshot(path=str(OUT_DIR / "07-sun-lab-zone.png"))
             click_btn(page, "Размер", timeout=4000)
@@ -266,12 +262,12 @@ def main() -> None:
 
             # 9. ALL 6 NEW PLANET LABS!
             new_worlds = [
-                ("Меркурий", "Жар и лёд", "12-mercury-lab.png", "Кратер"),
-                ("Венера", "Облака", "13-venus-lab.png", "Радар"),
+                ("Меркурий", "День и ночь", "12-mercury-lab.png", "Полюс со льдом"),
+                ("Венера", "Облака Венеры", "13-venus-lab.png", "Радар"),
                 ("Юпитер", "Шторм и щит", "14-jupiter-lab.png", "Сравнить"),
-                ("Сатурн", "Кольца", "15-saturn-lab-rings.png", "Луна-пастух"),
-                ("Уран", "На боку", "16-uranus-lab.png", "+42 года"),
-                ("Нептун", "Алмазы", "17-neptune-lab.png", "Алмазы"),
+                ("Сатурн", "Кольца и океан", "15-saturn-lab-rings.png", "Луна-пастух"),
+                ("Уран", "Ось Урана", "16-uranus-lab.png", "+42 года"),
+                ("Нептун", "Ветры и алмазы", "17-neptune-lab.png", "Алмазы"),
             ]
             for world_name, lab_cta, shot, action_btn in new_worlds:
                 click_btn(page, "В космос", timeout=4000)
@@ -300,9 +296,43 @@ def main() -> None:
                     page.screenshot(path=str(OUT_DIR / "14c-jupiter-lab-shield.png"))
                 checks_passed.append(f"New lab verified: {world_name}")
 
-            # 10. Logbook (10 worlds + Fact 2 + Compare)
+            # 9b. DEEP SPACE 3D MAP + ALL 4 NEW LABS!
             click_btn(page, "В космос", timeout=4000)
             page.wait_for_timeout(900)
+            click_btn(page, "Открыть Дальний космос", timeout=5000)
+            page.wait_for_timeout(1600)
+            page.screenshot(path=str(OUT_DIR / "17b-deep-space-map.png"))
+            checks_passed.append("Deep Space 3D map rendered cleanly")
+
+            deep_worlds = [
+                ("Чёрная дыра", "Лучи света", "22-black-hole-lab.png", "Пустить луч"),
+                ("Туманность", "Рождение звезды", "23-nebula-lab.png", "Голубая"),
+                ("Экзопланета", "Создать планету", "24-exoplanet-lab.png", "Сканер жизни"),
+                ("Галактика", "Галактика", "25-galaxy-lab.png", "Где мы?"),
+            ]
+            for world_name, lab_cta, shot, action_btn in deep_worlds:
+                click_btn(page, f"Лететь: {world_name}", timeout=5000)
+                page.wait_for_timeout(1200)
+                click_btn(page, lab_cta, timeout=4000)
+                page.wait_for_timeout(1200)
+                if world_name == "Туманность":
+                    sl = page.get_by_role("slider").first
+                    sb = sl.bounding_box()
+                    if sb:
+                        page.mouse.click(sb["x"] + sb["width"] * 0.94, sb["y"] + sb["height"] * 0.5)
+                    page.wait_for_timeout(600)
+                click_if_visible(page, action_btn, timeout=3000, exact=False)
+                page.wait_for_timeout(900)
+                page.screenshot(path=str(OUT_DIR / shot))
+                assert_no_blocking_reward_modal(page, f"{world_name} lab", e2e_failures)
+                checks_passed.append(f"Deep Space lab verified: {world_name}")
+                click_btn(page, "Дальний космос", timeout=4000)
+                page.wait_for_timeout(900)
+
+            click_btn(page, "К планетам", timeout=4000)
+            page.wait_for_timeout(900)
+
+            # 10. Logbook (14 worlds + Fact 2 + Compare)
             click_btn(page, "Журнал", timeout=4000, exact=False)
             page.wait_for_timeout(800)
             page.screenshot(path=str(OUT_DIR / "18-logbook-stamps-10.png"))
@@ -351,10 +381,10 @@ def main() -> None:
                 gate.get_by_role("button", name="ОК", exact=True).click()
                 page.wait_for_timeout(800)
                 dad_text = page.locator("body").inner_text()
-                if "v0.5.0" in dad_text and "Обновить" in dad_text:
-                    checks_passed.append("Parental Gate -> Dad Center v0.5.0 verified")
+                if "v0.6.0" in dad_text and "Обновить" in dad_text:
+                    checks_passed.append("Parental Gate -> Dad Center v0.6.0 verified")
                 else:
-                    e2e_failures.append("Dad Center missing v0.5.0 or Обновить button")
+                    e2e_failures.append("Dad Center missing v0.6.0 or Обновить button")
                 page.screenshot(path=str(OUT_DIR / "21-dad-center.png"))
             else:
                 e2e_failures.append("Parental Gate did not open after 3.4s hold")
@@ -370,7 +400,7 @@ def main() -> None:
         except Exception:
             proc.kill()
 
-    print("\n--- v0.5.0 DYNAMIC E2E QA SUMMARY ---")
+    print("\n--- v0.6.0 DYNAMIC E2E QA SUMMARY ---")
     print(f"Checks passed ({len(checks_passed)}):")
     for c in checks_passed:
         print("  [OK]", c)
@@ -389,7 +419,7 @@ def main() -> None:
 
     if console_errors or page_errors or failed_requests or e2e_failures:
         sys.exit(1)
-    print("✅ All v0.5.0 dynamic E2E QA checks passed with 0 errors!")
+    print("✅ All v0.6.0 dynamic E2E QA checks passed with 0 errors!")
 
 
 if __name__ == "__main__":

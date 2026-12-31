@@ -7,14 +7,18 @@ import type { CelestialBodySpec } from '@/types';
 const LAB_CTA_LABELS: Record<string, string> = {
   'earth-iss': 'Запуск ракеты',
   moon: 'Опыт на Луне',
-  sun: 'Где жить Земле?',
+  sun: 'Зона жизни',
   mars: 'Марсоход',
-  mercury: 'Жар и лёд',
-  venus: 'Облака',
+  mercury: 'День и ночь',
+  venus: 'Облака Венеры',
   jupiter: 'Шторм и щит',
-  saturn: 'Кольца',
-  uranus: 'На боку',
-  neptune: 'Алмазы',
+  saturn: 'Кольца и океан',
+  uranus: 'Ось Урана',
+  neptune: 'Ветры и алмазы',
+  'black-hole': 'Лучи света',
+  nebula: 'Рождение звезды',
+  exoplanet: 'Создать планету',
+  galaxy: 'Галактика',
 };
 
 export interface WorldModeDockProps {
@@ -43,7 +47,8 @@ export function WorldModeDock({
   );
   const deepCardOpened = Boolean(entry?.deepCardOpened);
   const labLabel = compact ? 'Опыт' : LAB_CTA_LABELS[body.id] ?? 'Опыт';
-  const objectLabel = compact ? 'Шар' : 'Шар и срез';
+  const isPlanet = body.mapZone === 'solar_system' && body.id !== 'sun';
+  const objectLabel = compact ? (isPlanet ? 'Планета' : 'Осмотр') : 'Осмотр';
 
   const isObjectActive = activeMode === 'object' && !isFactOverlayOpen;
   const isLabActive = activeMode === 'lab' && !isFactOverlayOpen;

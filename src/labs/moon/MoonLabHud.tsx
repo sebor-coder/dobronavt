@@ -304,13 +304,13 @@ export default function MoonLabHud({
           text={
             state.mode === 'crater'
               ? state.craterCount > 0
-                ? 'Кратер готов! Попробуй наискосок!'
-                : 'Нажми на Луну — брось камень'
+                ? 'Кратер готов! Попробуй наискосок'
+                : 'Нажми на Луну и брось камень'
               : !state.triedMoonDrop
                 ? 'Сравни Землю и Луну'
                 : !state.triedCraterMode
-                  ? 'Нажми «Кратеры»'
-                  : 'Всё проверено!'
+                  ? 'Открой вкладку «Кратеры»'
+                  : 'Все опыты выполнены!'
           }
         />
       </div>
@@ -327,7 +327,7 @@ export default function MoonLabHud({
             <>
               <div className="scroll-region flex min-h-0 flex-1 flex-col gap-2">
                 <TierPills
-                  label="Где"
+                  label="Площадка"
                   value={state.dropGravity}
                   disabled={busyDrop}
                   options={[

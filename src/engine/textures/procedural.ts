@@ -660,6 +660,101 @@ function generateSaturn(ctx: CanvasRenderingContext2D): void {
   ctx.putImageData(img, 0, 0);
 }
 
+function generateBlackHole(ctx: CanvasRenderingContext2D): void {
+  const grad = ctx.createRadialGradient(
+    TEX_WIDTH * 0.5,
+    TEX_HEIGHT * 0.5,
+    10,
+    TEX_WIDTH * 0.5,
+    TEX_HEIGHT * 0.5,
+    TEX_WIDTH * 0.55
+  );
+  grad.addColorStop(0, '#04050C');
+  grad.addColorStop(0.75, '#090A16');
+  grad.addColorStop(1, '#1A1228');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, TEX_WIDTH, TEX_HEIGHT);
+}
+
+function generateNebula(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cTeal = hexToRgb('#38D9F5');
+  const cPink = hexToRgb('#E85EA8');
+  const cPurple = hexToRgb('#4C2E99');
+  const cGold = hexToRgb('#FFD07A');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const n1 = fbmPeriodic(u, v, 4, 4, 4, 1511);
+      const n2 = fbmPeriodic(u + 0.3, v + 0.2, 6, 4, 3, 1627);
+      const base = mixRgb(cPurple, cPink, smoothstep(n1));
+      const mid = mixRgb(base, cTeal, smoothstep(n2 * 1.15 - 0.15));
+      const rgb = mixRgb(mid, cGold, Math.pow(n1 * n2, 2.2) * 0.9);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function generateExoplanet(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cDeep = hexToRgb('#0E5E7A');
+  const cLagoon = hexToRgb('#2AC7B8');
+  const cLand = hexToRgb('#59C97E');
+  const cGold = hexToRgb('#D9BE78');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const h = fbmPeriodic(u, v, 5, 3, 4, 1777);
+      let rgb: [number, number, number];
+      if (h < 0.48) rgb = mixRgb(cDeep, cLagoon, h / 0.48);
+      else if (h < 0.62) rgb = mixRgb(cLagoon, cLand, (h - 0.48) / 0.14);
+      else rgb = mixRgb(cLand, cGold, (h - 0.62) / 0.38);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function generateGalaxy(ctx: CanvasRenderingContext2D): void {
+  const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
+  const data = img.data;
+  const cCore = hexToRgb('#FFF0B8');
+  const cBlue = hexToRgb('#529BFF');
+  const cViolet = hexToRgb('#221E54');
+
+  for (let y = 0; y < TEX_HEIGHT; y++) {
+    const v = (y + 0.5) / TEX_HEIGHT;
+    const ny = (v - 0.5) * 2;
+    for (let x = 0; x < TEX_WIDTH; x++) {
+      const u = x / TEX_WIDTH;
+      const n = fbmPeriodic(u, v, 6, 4, 3, 1901);
+      const eq = Math.exp(-(ny * ny) * 6.5);
+      const rgb = mixRgb(mixRgb(cViolet, cBlue, n * 0.8), cCore, eq * n * 0.9);
+      const idx = (y * TEX_WIDTH + x) * 4;
+      data[idx] = clampByte(rgb[0]);
+      data[idx + 1] = clampByte(rgb[1]);
+      data[idx + 2] = clampByte(rgb[2]);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 function generateGenericRock(ctx: CanvasRenderingContext2D): void {
   const img = ctx.createImageData(TEX_WIDTH, TEX_HEIGHT);
   const data = img.data;
@@ -754,6 +849,18 @@ export function generateProceduralTexture(id: ExtendedProceduralTextureId): THRE
       break;
     case 'neptune':
       generateNeptune(ctx);
+      break;
+    case 'black_hole':
+      generateBlackHole(ctx);
+      break;
+    case 'nebula':
+      generateNebula(ctx);
+      break;
+    case 'exoplanet':
+      generateExoplanet(ctx);
+      break;
+    case 'galaxy':
+      generateGalaxy(ctx);
       break;
     case 'generic_rock':
       generateGenericRock(ctx);

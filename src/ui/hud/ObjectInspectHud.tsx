@@ -87,10 +87,19 @@ export function ObjectInspectHud({
     }
   }
 
+  const isDeepSpaceBody = body.mapZone === 'deep_space';
+  const openHyperjump = useAppStore((s) => s.openHyperjump);
+
   return (
     <div className="safe-hud pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
-      {/* Minimal TopBar — NO long instruction banner! */}
-      <TopBar mode="subview" title={body.name} backLabel="В космос" showGear />
+      {/* Minimal TopBar — smart back returns to Deep Space or Solar System */}
+      <TopBar
+        mode="subview"
+        title={body.name}
+        backLabel={isDeepSpaceBody ? 'Дальний космос' : 'В космос'}
+        onBack={isDeepSpaceBody ? openHyperjump : undefined}
+        showGear
+      />
 
       {/* Middle area: open interactive 3D planet + Cutaway drawer + Right tactile toy strip */}
       <div className="relative flex flex-1 items-center justify-end gap-3 py-2">
@@ -108,7 +117,7 @@ export function ObjectInspectHud({
                   <div className="flex items-center gap-2">
                     <Layers size={18} className="text-[#8BF9FF]" />
                     <h2 className="font-display text-[16px] font-bold text-[#F4F7FC]">
-                      Внутри
+                      Слои внутри
                     </h2>
                   </div>
                   <button

@@ -76,7 +76,7 @@ export function OnboardingScreen() {
           </div>
 
           <div className="cockpit-tile flex items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-[18px] font-semibold leading-snug text-[#F4F7FC]">
-            <span>Привет! Я {droidName}. Помоги выполнить 4 космических задания! Как тебя звать, Капитан?</span>
+            <span>Привет! Я {droidName}. Отправимся в космическую экспедицию? Как тебя зовут, Капитан?</span>
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}

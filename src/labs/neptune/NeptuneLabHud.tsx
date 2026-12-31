@@ -53,7 +53,7 @@ export default function NeptuneLabHud({
         </div>
         <MissionBanner
           done={missionDone}
-          text={missionDone ? 'Сверхзвук и алмазы!' : 'Ветер быстрее самолёта'}
+          text={missionDone ? 'Ветер и алмазы изучены!' : 'Разгони ветер быстрее самолёта'}
         />
       </div>
 
@@ -103,7 +103,7 @@ export default function NeptuneLabHud({
             }}
             className="min-h-[58px] w-full"
           >
-            {state.diamondRain ? 'Алмазы идут!' : 'Алмазы'}
+            {state.diamondRain ? 'Алмазный дождь!' : 'Алмазы'}
           </CockpitButton>
         </GlassPanel>
       </div>

@@ -13,6 +13,7 @@ import {
 import { motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
 import { CELESTIAL_BY_ID, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
+import { formatTimesRu } from '@/utils/textTemplate';
 import { useAppStore } from '@/store/useAppStore';
 import type { CelestialBodySpec } from '@/types';
 import { CockpitButton } from '@/ui/components';
@@ -315,12 +316,20 @@ export function CompareTab() {
                 {left.compareStats.diameterEarthRatio === right.compareStats.diameterEarthRatio
                   ? 'Одинаковый размер!'
                   : `${
-                      left.compareStats.diameterEarthRatio > right.compareStats.diameterEarthRatio
-                        ? left.name
-                        : right.name
-                    } больше примерно в ${
-                      sizeRatio >= 10 ? Math.round(sizeRatio) : fmtRu(sizeRatio, 1)
-                    } раза`}
+                      (left.compareStats.diameterEarthRatio > right.compareStats.diameterEarthRatio
+                        ? left
+                        : right
+                      ).id === 'earth-iss'
+                        ? 'Земля'
+                        : (left.compareStats.diameterEarthRatio > right.compareStats.diameterEarthRatio
+                            ? left
+                            : right
+                          ).name
+                    } больше примерно ${
+                      sizeRatio >= 10
+                        ? formatTimesRu(Math.round(sizeRatio), 0)
+                        : formatTimesRu(sizeRatio, 1)
+                    }`}
               </span>
 
               {hasHugeGap && (
@@ -363,8 +372,10 @@ export function CompareTab() {
                         {ratio !== null
                           ? ratio === 1
                             ? 'Обычный прыжок (1×)'
-                            : `≈ в ${fmtRu(ratio, 1)} раза выше Земли`
-                          : `Притяжение: в ${fmtRu(body.compareStats.gravityEarthRatio, 1)} раза сильнее`}
+                            : `≈ ${formatTimesRu(ratio, 1)} выше, чем на Земле`
+                          : body.compareStats.gravityEarthRatio >= 1
+                            ? `Притяжение сильнее ${formatTimesRu(body.compareStats.gravityEarthRatio, 1)}`
+                            : 'Притяжение чуть слабее, чем на Земле'}
                       </div>
                     </div>
 

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
-import { HYPERJUMP_REQUIRED_CORES, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
+import { ALL_BODY_IDS, HYPERJUMP_REQUIRED_CORES } from '@/data/celestial';
 import { getCoreStampCount, useAppStore } from '@/store/useAppStore';
 
 export interface TopBarProps {
@@ -50,7 +50,7 @@ export function TopBar({
   const openParentalGate = useAppStore((s) => s.openParentalGate);
 
   const coreCount = getCoreStampCount(logbook);
-  const totalCore = SOLAR_SYSTEM_BODY_IDS.length;
+  const totalCore = ALL_BODY_IDS.length;
   const isHyperjumpReady = coreCount >= HYPERJUMP_REQUIRED_CORES;
 
   // Long-press state for Parental Gate gear icon
@@ -203,44 +203,35 @@ export function TopBar({
       {/* Center slot: Compact ★ progress chip (map) OR View/Object title */}
       <div className="pointer-events-auto flex min-w-0 flex-1 justify-center px-2">
         {showHyperjump && showHyperjumpProgress ? (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => {
-              audioEngine.unlock();
-              audioEngine.playSfx('ui_tap');
-              openHyperjump();
-            }}
-            aria-label={
-              isHyperjumpReady
-                ? `Гиперпрыжок готов: ${coreCount} из ${totalCore}`
-                : `Открыто миров: ${coreCount} из ${totalCore}`
-            }
-            className={`cockpit-tile flex min-h-[52px] cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 transition-colors hover:bg-[#223359] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38D9F5] ${
-              isHyperjumpReady
-                ? 'animate-gentle-pulse border-[#38D9F5]/85 shadow-[0_0_24px_rgba(56,217,245,0.45)]'
-                : ''
-            }`}
-          >
-            {isHyperjumpReady ? (
-              <>
-                <Zap size={19} className="text-[#38D9F5]" fill="#38D9F5" />
-                <span className="font-display text-[15px] font-bold text-[#F4F7FC]">
-                  Гиперпрыжок
-                </span>
-                <span className="tabular-nums font-display text-[15px] font-bold text-[#38D9F5]">
-                  {coreCount}/{totalCore}
-                </span>
-              </>
-            ) : (
-              <>
-                <Star size={19} className="text-[#FFD166]" fill="#FFD166" />
-                <span className="tabular-nums font-display text-[15px] font-bold text-[#F4F7FC]">
-                  {coreCount}/{totalCore}
-                </span>
-              </>
-            )}
-          </motion.button>
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => {
+                audioEngine.unlock();
+                audioEngine.playSfx('ui_tap');
+                openHyperjump();
+              }}
+              aria-label="Открыть Дальний космос"
+              className={`cockpit-tile flex min-h-[50px] cursor-pointer items-center gap-2 rounded-full border-[#A78BFA]/70 bg-[#1B1740]/92 px-4 py-1.5 transition-colors hover:bg-[#29225E] ${
+                isHyperjumpReady
+                  ? 'animate-gentle-pulse shadow-[0_0_22px_rgba(167,139,250,0.48)]'
+                  : ''
+              }`}
+            >
+              <Zap size={18} className="text-[#FFD166]" fill="#FFD166" />
+              <span className="font-display text-[15px] font-bold text-[#F4F7FC]">
+                Дальний космос
+              </span>
+            </motion.button>
+
+            <div className="cockpit-tile flex min-h-[50px] items-center gap-1.5 rounded-full px-3.5 py-1.5">
+              <Star size={17} className="text-[#FFD166]" fill="#FFD166" />
+              <span className="tabular-nums font-display text-[15px] font-bold text-[#F4F7FC]">
+                {coreCount}/{totalCore}
+              </span>
+            </div>
+          </div>
         ) : title ? (
           <div className="cockpit-tile flex min-h-[50px] max-w-[340px] flex-col items-center justify-center rounded-[18px] px-5 py-1 text-center">
             <div className="font-display truncate text-[18px] font-bold leading-tight text-[#F4F7FC]">

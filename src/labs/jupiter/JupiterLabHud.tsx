@@ -70,7 +70,7 @@ export default function JupiterLabHud({
           done={missionDone}
           text={
             state.mode === 'storm'
-              ? 'Сравни с Землёй'
+              ? 'Сравни шторм с Землёй'
               : 'Запусти астероид мимо Земли'
           }
         />
@@ -135,7 +135,7 @@ export default function JupiterLabHud({
               <div className="cockpit-tile flex flex-col items-center rounded-[18px] py-3">
                 <span className="text-[30px]">🛡️</span>
                 <span className="tabular-nums font-display text-[22px] font-bold text-[#38D9F5]">
-                  Спасено: {state.savedCount}
+                  Отклонено: {state.savedCount}
                 </span>
               </div>
 

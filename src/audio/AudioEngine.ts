@@ -26,6 +26,10 @@ export type AmbientMood =
   | 'saturn'
   | 'uranus'
   | 'neptune'
+  | 'black-hole'
+  | 'nebula'
+  | 'exoplanet'
+  | 'galaxy'
   | 'sleep';
 
 export interface PlayOrbiVoiceOptions {
@@ -150,6 +154,42 @@ const AMBIENT_PROFILES: Record<AmbientMood, AmbientProfile> = {
     lfoHz: 0.08,
     lfoDepthHz: 130,
     gainScale: 0.12,
+  },
+  'black-hole': {
+    baseHz: 65.41,
+    fifthMultiplier: 1.498,
+    filterHz: 260,
+    filterQ: 1.15,
+    lfoHz: 0.04,
+    lfoDepthHz: 75,
+    gainScale: 0.14,
+  },
+  nebula: {
+    baseHz: 130.81,
+    fifthMultiplier: 1.5,
+    filterHz: 720,
+    filterQ: 0.65,
+    lfoHz: 0.06,
+    lfoDepthHz: 180,
+    gainScale: 0.12,
+  },
+  exoplanet: {
+    baseHz: 146.83,
+    fifthMultiplier: 1.5,
+    filterHz: 640,
+    filterQ: 0.7,
+    lfoHz: 0.075,
+    lfoDepthHz: 140,
+    gainScale: 0.11,
+  },
+  galaxy: {
+    baseHz: 110,
+    fifthMultiplier: 1.5,
+    filterHz: 680,
+    filterQ: 0.65,
+    lfoHz: 0.045,
+    lfoDepthHz: 150,
+    gainScale: 0.13,
   },
   sleep: {
     baseHz: 87.31,

@@ -15,7 +15,9 @@ export type BodyVisualPreset =
   | 'gas_giant'
   | 'ringed_giant'
   | 'black_hole'
-  | 'exoplanet';
+  | 'nebula'
+  | 'exoplanet'
+  | 'galaxy';
 
 /** Пресет процедурного CanvasTexture-фоллбэка */
 export type ProceduralTextureId =
@@ -29,6 +31,10 @@ export type ProceduralTextureId =
   | 'saturn'
   | 'uranus'
   | 'neptune'
+  | 'black_hole'
+  | 'nebula'
+  | 'exoplanet'
+  | 'galaxy'
   | 'generic_rock'
   | 'generic_gas';
 

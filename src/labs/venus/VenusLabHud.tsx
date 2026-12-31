@@ -57,7 +57,7 @@ export default function VenusLabHud({
         </div>
         <MissionBanner
           done={missionDone}
-          text={missionDone ? 'Одеяло понято!' : 'Меняй облака'}
+          text={missionDone ? 'Секрет облаков раскрыт!' : 'Сделай облака гуще и тоньше'}
         />
       </div>
 
@@ -128,7 +128,7 @@ export default function VenusLabHud({
             className="min-h-[56px] w-full"
           >
             <Cloud size={0} className="hidden" />
-            Наоборот
+            Обратный ход
           </CockpitButton>
         </GlassPanel>
       </div>

@@ -60,7 +60,7 @@ export default function MercuryLabHud({
         </div>
         <MissionBanner
           done={missionDone}
-          text={missionDone ? 'День и ночь!' : 'Проверь день и ночь'}
+          text={missionDone ? 'День и ночь проверены!' : 'Сравни день и ночь'}
         />
       </div>
 
@@ -110,7 +110,7 @@ export default function MercuryLabHud({
             }}
             className="min-h-[56px] w-full"
           >
-            {state.iceRevealed ? 'Лёд найден!' : 'Кратер'}
+            {state.iceRevealed ? 'Лёд найден!' : 'Полюс со льдом'}
           </CockpitButton>
 
           <CockpitButton

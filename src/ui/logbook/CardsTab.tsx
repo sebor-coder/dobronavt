@@ -1,6 +1,6 @@
 import { ArrowUpRight, BookOpen, Sparkles, Telescope } from 'lucide-react';
 import { BRANCH_META } from '@/data/branches';
-import { CELESTIAL_BY_ID, SOLAR_SYSTEM_BODY_IDS } from '@/data/celestial';
+import { ALL_BODY_IDS, CELESTIAL_BY_ID } from '@/data/celestial';
 import { useAppStore } from '@/store/useAppStore';
 import { BranchIcon, CockpitButton } from '@/ui/components';
 
@@ -10,7 +10,7 @@ export function CardsTab() {
 
   return (
     <div className="scroll-region flex h-full flex-col gap-5 pr-1">
-      {SOLAR_SYSTEM_BODY_IDS.map((bodyId) => {
+      {ALL_BODY_IDS.map((bodyId) => {
         const body = CELESTIAL_BY_ID[bodyId];
         if (!body) return null;
         const entry = logbook[bodyId];

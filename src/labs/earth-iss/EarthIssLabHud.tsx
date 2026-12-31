@@ -155,31 +155,31 @@ export default function EarthIssLabHud({
   const outcomeInfo =
     state.lastOutcome === 'orbit'
       ? {
-          title: '🟢 На орбите у МКС!',
-          hint: 'Попробуй XL!',
+          title: 'На орбите МКС!',
+          hint: 'Попробуй ракету XL',
           color: '#2EE6A6',
         }
       : state.lastOutcome === 'escape'
         ? {
-            title: '🚀 К планетам!',
-            hint: 'Убавь 🔥',
+            title: 'Курс к другим планетам!',
+            hint: 'Убавь мощность',
             color: '#38D9F5',
           }
         : state.lastOutcome === 'heavy_pad'
           ? {
-              title: '⚖️ Тяжеловата',
-              hint: 'Выбери МКС',
+              title: 'Слишком тяжёлая',
+              hint: 'Выбери ракету МКС',
               color: '#FFD166',
             }
           : state.lastWhatIfFlags.includes('vertical_90')
             ? {
-                title: '↑↓ Упала назад',
-                hint: 'Наклони ←',
+                title: 'Упала обратно',
+                hint: 'Наклони влево ←',
                 color: '#FFD166',
               }
             : {
-                title: '🪂 На парашюте',
-                hint: '← или +🔥',
+                title: 'Спуск на парашюте',
+                hint: 'Наклони ← или добавь огня',
                 color: '#FFD166',
               };
 
@@ -207,8 +207,8 @@ export default function EarthIssLabHud({
             done={hasReachedOrbit}
             text={
               hasReachedOrbit
-                ? '🟢 У МКС! Попробуй XL!'
-                : 'Построй зелёную дугу к МКС'
+                ? 'Орбита МКС достигнута!'
+                : 'Выведи ракету на орбиту МКС'
             }
           />
         )}

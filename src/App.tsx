@@ -15,6 +15,7 @@ import { MotionConfig } from 'framer-motion';
 import { audioEngine } from '@/audio/AudioEngine';
 import { getCelestialBody } from '@/data/celestial';
 import { SpaceCanvas } from '@/engine/SpaceCanvas';
+import { DeepSpaceMapScene } from '@/engine/DeepSpaceMapScene';
 import { SolarMapScene } from '@/engine/SolarMapScene';
 import { ObjectInspectScene, requestInspectZoom } from '@/engine/ObjectInspectScene';
 import { resetMarsLiveTelemetry } from '@/labs/mars/MarsLabScene';
@@ -185,6 +186,7 @@ export function App() {
   const labResetEpoch = useAppStore((s) => s.labResetEpoch);
 
   const goToMap = useAppStore((s) => s.goToMap);
+  const openHyperjump = useAppStore((s) => s.openHyperjump);
   const openObject = useAppStore((s) => s.openObject);
   const openLogbook = useAppStore((s) => s.openLogbook);
   const setCutawayOpen = useAppStore((s) => s.setCutawayOpen);
@@ -210,13 +212,17 @@ export function App() {
       sun: 'Вспышка на Солнце! Оно греет все планеты вокруг!',
       mercury: 'У Меркурия нет воздуха — днём пекло, а ночью мороз!',
       venus: 'Облака Венеры раскрылись! Там спрятаны тысячи вулканов!',
-      'earth-iss': 'Смотри, полярное сияние! Воздух Земли защищает нас от космоса!',
-      moon: 'Луна держит приливы морей на Земле! Нажми ещё раз!',
-      mars: 'Пылевой вихрь на Марсе! Вся планета рыжая от ржавчины!',
-      jupiter: 'Гигантская молния! Юпитер больше тысячи наших Земель!',
-      saturn: 'Блеск! Кольца Сатурна — это миллионы летающих льдинок!',
+      'earth-iss': 'Смотри, полярное сияние! Атмосфера Земли защищает нас от космоса!',
+      moon: 'Луна управляет приливами океанов на Земле! Нажми ещё раз!',
+      mars: 'Пылевой вихрь на Марсе! Вся планета рыжая из-за ржавой пыли!',
+      jupiter: 'Гигантская молния! Внутри Юпитера поместится больше тысячи наших Земель!',
+      saturn: 'Блеск! Кольца Сатурна состоят из миллионов летающих льдинок!',
       uranus: 'Уран катится на боку! Его кольца стоят почти вертикально!',
-      neptune: 'Ух, какой синий ветер! На Нептуне он быстрее самолёта!',
+      neptune: 'Ух, какой ураган! На Нептуне ветер быстрее самолёта!',
+      'black-hole': 'Ого! Притяжение чёрной дыры настолько сильное, что она гнёт даже лучи света!',
+      nebula: 'Облако засияло! Внутри туманностей прямо сейчас рождаются новые звёзды!',
+      exoplanet: 'У других звёзд тысячи далёких планет — давай создадим свою!',
+      galaxy: 'В одной галактике миллиарды звёзд! Наш Млечный Путь тоже такой огромный!',
     };
     useAppStore.getState().sayOrbi(msgMap[selectedBodyId] ?? 'Ух ты!', 'amazed', key);
   }, [selectedBodyId]);
@@ -436,7 +442,11 @@ export function App() {
         selectedBodyId === 'jupiter' ||
         selectedBodyId === 'saturn' ||
         selectedBodyId === 'uranus' ||
-        selectedBodyId === 'neptune'
+        selectedBodyId === 'neptune' ||
+        selectedBodyId === 'black-hole' ||
+        selectedBodyId === 'nebula' ||
+        selectedBodyId === 'exoplanet' ||
+        selectedBodyId === 'galaxy'
       ) {
         audioEngine.setAmbientMood(selectedBodyId);
         return;
@@ -507,8 +517,10 @@ export function App() {
     activeView === 'onboarding' ||
     activeView === 'map' ||
     activeView === 'logbook' ||
-    activeView === 'hyperjump' ||
     activeView === 'parent';
+  const showDeepSpaceMap = activeView === 'hyperjump';
+  const handleExitLabToHub =
+    selectedBody?.mapZone === 'deep_space' ? openHyperjump : goToMap;
 
   return (
     <AppErrorBoundary>
@@ -519,6 +531,7 @@ export function App() {
         {/* Single shared WebGL Canvas for the entire app */}
         <SpaceCanvas className="canvas-layer fixed inset-0 h-full w-full select-none">
           <SolarMapScene paused={paused || !showSolarMap} visible={showSolarMap} />
+          <DeepSpaceMapScene paused={paused || !showDeepSpaceMap} visible={showDeepSpaceMap} />
 
           {activeView === 'object' && selectedBodyId && (
             <ObjectInspectScene
@@ -580,7 +593,7 @@ export function App() {
               api={labApi}
               labState={currentLabState}
               patchLabState={patchLabState}
-              onExitToMap={goToMap}
+              onExitToMap={handleExitLabToHub}
               onExitToObject={() => {
                 if (selectedBodyId) openObject(selectedBodyId);
                 else goToMap();
